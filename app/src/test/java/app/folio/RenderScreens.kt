@@ -80,7 +80,7 @@ class RenderScreens {
     @Config(qualifiers = "w393dp-h1500dp-xxhdpi") @Test fun pageTall2() = shot("3c-page-tall") { a -> BookScreen(a, "elder", a.shelf.pagesOf("elder").first { p -> p.peopleList.size > 1 }.id) }
     @Test fun page2() = shot("4-page-wander") { a -> BookScreen(a, "wander", a.shelf.pagesOf("wander").first().id) }
     @Test fun ledgerPage() = shot("5-ledger-page") { a -> BookScreen(a, "ledger", a.shelf.pagesOf("ledger").first().id) }
-    @Test fun write2() = shot("6b-write-full") { a -> SheetHost(true, {}) { WriteSheet(a, Draft("elder", a.shelf.chaptersOf("elder").first().id, app.folio.domain.L("Первый снег", "First snow"), app.folio.domain.L("Проснулись, а за окном всё белое. Пили какао у окна и молчали.", "We woke up and everything outside was white. We drank cocoa by the window and said nothing."), sticker = 57), "sticker:3") } }
+    @Test fun write2() = shot("6b-write-full") { a -> SheetHost(true, {}) { WriteSheet(a, Draft("elder", a.shelf.chaptersOf("elder").first().id, app.folio.domain.L("Первый снег", "First snow"), app.folio.domain.L("Проснулись, а за окном всё белое. Пили какао у окна и молчали.", "We woke up and everything outside was white. We drank cocoa by the window and said nothing."), sticker = 57)) } }
     @Test fun write3() = shot("6c-write-thread") { a -> SheetHost(true, {}) { WriteSheet(a, Draft("elder", a.shelf.chaptersOf("elder").first().id, "Снова дождь", "Опять как тогда, см. [[ча", links = listOf(a.shelf.pages.first { it.title.startsWith("Тбилиси") }.id))) } }
     @Test fun write() = shot("6-write") { a -> SheetHost(true, {}) { WriteSheet(a, Draft("elder", a.shelf.chaptersOf("elder").first().id)) } }
     @Test fun ledger() = shot("7-ledger") { LedgerScreen(it) }

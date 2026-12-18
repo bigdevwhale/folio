@@ -385,12 +385,16 @@ fun WriteSheet(app: App, start: Draft, openDrawer: String? = null, restored: Boo
         }
         "sticker" -> Column(Modifier.fillMaxWidth().background(Color(0x14785028), RoundedCornerShape(6.dp)).padding(8.dp)) {
             val sets = Stickers.sets + (L("Мои", "Mine") to -1)
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 sets.forEachIndexed { k, (t, f) ->
                     val shut = Stickers.locked(f, app.profile.owned)
-                    Row(Modifier.alpha(if (shut && stickerSet != k) .55f else 1f), verticalAlignment = Alignment.CenterVertically) {
-                        if (shut) Image(painterResource(Art.tool[11]), null, Modifier.size(14.dp))
-                        Chip(t, stickerSet == k) { stickerSet = k }
+                    val on = stickerSet == k
+                    Row(Modifier.clip(RoundedCornerShape(14.dp)).background(if (on) C.leather else Color.Transparent)
+                        .border(1.dp, if (on) C.leather else Color(0x447A5028), RoundedCornerShape(14.dp))
+                        .clickable { stickerSet = k }.padding(start = if (shut) 8.dp else 12.dp, end = 12.dp, top = 3.dp, bottom = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        if (shut) Image(painterResource(Art.tool[11]), null, Modifier.padding(end = 4.dp).size(15.dp).alpha(if (on) 1f else .6f), colorFilter = if (on) androidx.compose.ui.graphics.ColorFilter.tint(C.cream) else null)
+                        BasicText(t, style = TextStyle(fontFamily = Hand, fontSize = 16.sp, color = if (on) C.cream else if (shut) C.ink2.copy(alpha = .7f) else C.ink2))
                     }
                 }
             }

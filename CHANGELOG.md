@@ -6,6 +6,15 @@ line "<!-- tg", then 2-4 short lines in Russian for users (what is new, what is 
 then close it like any HTML comment. The release notes carry it, and the chat bot posts those lines.
 -->
 
+## [1.0.1] - 2026-12-18
+
+- The sticker sets on the new-page screen are pills now, like the chapters, and wrap onto a second line: «Праздник» and «Мои» are no longer cut off at the edge, and the key of a locked set sits inside its pill.
+
+<!-- tg
+«Фолиант» 1.0.1: наборы наклеек на экране новой страницы больше не обрезаются у края.
+Вкладки стали такими же, как у глав, а ключик закрытого набора теперь внутри вкладки.
+-->
+
 ## [1.0.0] - 2026-12-18
 
 First release.
