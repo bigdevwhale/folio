@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <include domain="database" path="folio.db" />
+    <include domain="file" path="datastore/folio.preferences_pb" />
+    <include domain="file" path="media/" />
+</full-backup-content>

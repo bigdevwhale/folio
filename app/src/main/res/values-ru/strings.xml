@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Фолиант</string>
+    <string name="widget_write">записать страницу</string>
+    <string name="widget_name">Фолиант: страница</string>
+</resources>

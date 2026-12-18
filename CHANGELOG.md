@@ -1,0 +1,20 @@
+# Changelog
+
+<!--
+Telegram: end each version's section with a hidden block for the StillCraft chat. Start it with a
+line "<!-- tg", then 2-4 short lines in Russian for users (what is new, what is fixed), no markdown,
+then close it like any HTML comment. The release notes carry it, and the chat bot posts those lines.
+-->
+
+## [1.0.0] - 2026-12-18
+
+First release.
+
+- A shelf of living books (Old Tome, Rover, Ledger, Dreamy, Pip, Bun) that eat pages, pay drops of ink and grow from a jotter to a relic.
+- Pages with a marker, photos, drawings, voice notes, gifs, stickers (six sets and your own) and a song file; moods as ink colours, your own moods too.
+- Per-book margin fields, threads between pages picked from a list, pictures you can move with the text flowing around them.
+- Paper-like page turning, contents and index, a book card, lettering and paper for each book, wax seals, quote postcards.
+- The ledger, spells, ex libris, an evening reminder, a widget, a code or fingerprint lock, a library copy and Markdown export.
+- Russian and English.
+
+<!-- tg skip -->
