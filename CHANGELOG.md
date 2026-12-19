@@ -6,6 +6,18 @@ line "<!-- tg", then 2-4 short lines in Russian for users (what is new, what is 
 then close it like any HTML comment. The release notes carry it, and the chat bot posts those lines.
 -->
 
+## [1.0.2] - 2026-12-19
+
+- Create a chapter while writing or from the table of contents. Tap an empty chapter to write its first page.
+- Rename chapters or delete them and choose where to move their pages and draft.
+- On a new shelf, Rover starts with one chapter. Georgia and Karelia are now demo examples only. Existing books keep their chapters.
+
+<!-- tg
+В «Фолианте» 1.0.2 можно добавить свою главу прямо во время записи.
+Чтобы переименовать или удалить главу, откройте «Главы» → «Изменить главы».
+При удалении выберите, куда перенести записи. Все страницы сохранятся.
+-->
+
 ## [1.0.1] - 2026-12-18
 
 - The sticker sets on the new-page screen are pills now, like the chapters, and wrap onto a second line: «Праздник» and «Мои» are no longer cut off at the edge, and the key of a locked set sits inside its pill.

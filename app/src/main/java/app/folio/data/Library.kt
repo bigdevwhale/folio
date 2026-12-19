@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import androidx.room.withTransaction
 import app.folio.domain.Kind
 import app.folio.domain.L
 import app.folio.domain.Levels
@@ -178,7 +179,8 @@ data class Draft(
 data class Fed(val page: Long, val drops: Int, val why: List<String>, val woke: Boolean, val levelUp: String?, val newWords: List<String>, val links: Int)
 
 class Library(private val c: Context) {
-    private val dao = FolioDb.get(c).dao()
+    private val db = FolioDb.get(c)
+    private val dao = db.dao()
     val media get() = c.filesDir.resolve("media").also { it.mkdirs() }
 
     val shelf: Flow<Shelf> = combine(dao.books(), dao.chapters(), dao.pages(), dao.threads()) { b, ch, p, t -> Shelf(b, ch, p, t) }
@@ -285,8 +287,32 @@ class Library(private val c: Context) {
         setProfile { it.copy(keep = if (on) it.keep + book else it.keep - book) }
         if (on) dao.unbox(book)
     }
-    suspend fun addChapter(book: String, title: String, ord: Int) = dao.chapter(ChapterRow(book = book, title = title, ord = ord))
-    suspend fun saveChapter(c: ChapterRow) = dao.updateChapter(c)
+    suspend fun addChapter(book: String, title: String): Long = db.withTransaction {
+        require(title.isNotBlank())
+        val last = dao.allChapters().filter { it.book == book }.maxOfOrNull { it.ord } ?: -1
+        dao.chapter(ChapterRow(book = book, title = title.trim(), ord = last + 1))
+    }
+
+    suspend fun renameChapter(c: ChapterRow, title: String) {
+        require(title.isNotBlank())
+        dao.updateChapter(c.copy(title = title.trim()))
+    }
+
+    /** Keep page ids, threads, seals and inbox flags intact. A book always retains a chapter. */
+    suspend fun removeChapter(c: ChapterRow, target: Long): Boolean {
+        val removed = db.withTransaction {
+            val chapters = dao.allChapters().filter { it.book == c.book }
+            if (target == c.id || chapters.none { it.id == target } || chapters.none { it.id == c.id }) return@withTransaction false
+            dao.moveChapterPages(c.book, c.id, target)
+            dao.deleteChapter(c.id)
+            true
+        }
+        if (removed) {
+            draft()?.takeIf { it.book == c.book && it.chapter == c.id }?.let { saveDraft(it.copy(chapter = target)) }
+            setProfile { if (it.lastBook == c.book && it.lastChapter == c.id) it.copy(lastChapter = target) else it }
+        }
+        return removed
+    }
     suspend fun link(a: Long, b: Long) { if (a != b) dao.thread(ThreadRow(minOf(a, b), maxOf(a, b))) }
     suspend fun unlink(a: Long, b: Long) = dao.unthread(minOf(a, b), maxOf(a, b))
 

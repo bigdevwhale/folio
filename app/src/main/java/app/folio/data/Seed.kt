@@ -12,7 +12,8 @@ object Seed {
         val t = today()
         val books = listOf(
             "elder" to listOf(L("Зима", "Winter"), L("Люди", "People"), L("Мысли", "Thoughts")),
-            "wander" to listOf(L("Грузия", "Georgia"), L("Карелия", "Karelia"), L("Хочу туда", "Someday")),
+            "wander" to if (demo) listOf(L("Грузия", "Georgia"), L("Карелия", "Karelia"), L("Хочу туда", "Someday"))
+                else listOf(L("Первая глава", "Chapter one")),
             "ledger" to listOf(L("Дела", "Tasks"), L("Идеи для работы", "Work ideas")),
             "dream" to listOf(L("Стихи", "Verses"), L("Сны", "Dreams")),
             "pocket" to listOf(L("Всякое", "Odds and ends")),

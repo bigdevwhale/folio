@@ -258,16 +258,7 @@ fun WriteSheet(app: App, start: Draft, openDrawer: String? = null, restored: Boo
         BookArt(kind, 1, app.shelf.book(d.book)?.cover, Modifier.size(34.dp))
         BasicText(app.shelf.name(d.book) + if (pick) " ▴" else " ▾", style = TextStyle(fontFamily = Hand, fontSize = 18.sp, color = C.leather))
     }
-    // chapters as bookmarks along one line
-    Row(Modifier.fillMaxWidth().padding(top = 10.dp).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        BasicText(L("глава", "chapter"), Modifier.padding(end = 4.dp), style = hand)
-        app.shelf.chaptersOf(d.book).forEach { c ->
-            val on = d.chapter == c.id
-            BasicText(c.title, Modifier.clip(RoundedCornerShape(14.dp)).background(if (on) C.leather else Color.Transparent).border(1.dp, if (on) C.leather else Color(0x447A5028), RoundedCornerShape(14.dp))
-                .clickable { d = d.copy(chapter = c.id) }.padding(horizontal = 12.dp, vertical = 3.dp),
-                style = TextStyle(fontFamily = Hand, fontSize = 16.sp, color = if (on) C.cream else C.ink2))
-        }
-    }
+    ChapterControls(app, d.book, d.chapter) { d = d.copy(chapter = it) }
     if (pick) Column {
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             app.shelf.books.forEach { b ->

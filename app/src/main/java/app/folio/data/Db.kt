@@ -136,6 +136,8 @@ interface FolioDao {
     @Query("DELETE FROM books WHERE id = :id") suspend fun deleteBook(id: String)
     @Insert suspend fun chapter(c: ChapterRow): Long
     @Update suspend fun updateChapter(c: ChapterRow)
+    @Query("UPDATE pages SET chapter = :target WHERE book = :book AND chapter = :source")
+    suspend fun moveChapterPages(book: String, source: Long, target: Long)
     @Query("DELETE FROM chapters WHERE id = :id") suspend fun deleteChapter(id: Long)
     @Insert suspend fun page(p: PageRow): Long
     @Update suspend fun updatePage(p: PageRow)

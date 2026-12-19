@@ -77,9 +77,15 @@ class App(val lib: Library, val shelf: Shelf, val profile: Profile, private val 
           /** a sheet or the feeding scene is over the screen: «back» belongs to it */
           val covered: Boolean = false) {
     fun run(block: suspend Library.() -> Unit) { scope.launch { lib.block() } }
-    fun write(book: String? = null, chapter: Long? = null, edit: PageRow? = null, text: String = "") {
+    fun write(book: String? = null, chapter: Long? = null, edit: PageRow? = null, text: String = "", useChapterForDraft: Boolean = false) {
         // an unfinished page comes back first, wherever the pen was picked up
-        if (edit == null && text.isEmpty()) lib.draft()?.takeIf { shelf.book(it.book) != null && (book == null || it.book == book) }?.let { sheet(Sheet.Write(it, restored = true)); return }
+        if (edit == null && text.isEmpty()) lib.draft()?.takeIf { shelf.book(it.book) != null && (book == null || it.book == book) }?.let { draft ->
+            val chapters = shelf.chaptersOf(draft.book)
+            val requested = if (useChapterForDraft) chapter else draft.chapter
+            val target = chapters.find { it.id == requested } ?: chapters.firstOrNull() ?: return@let
+            sheet(Sheet.Write(draft.copy(chapter = target.id), restored = true))
+            return
+        }
         // otherwise the book written in last time, or the pocket notebook
         val b = edit?.book ?: book ?: profile.lastBook?.takeIf { shelf.book(it) != null } ?: shelf.books.firstOrNull { it.kind == "pocket" }?.id ?: shelf.books.first().id
         val ch = edit?.chapter ?: chapter ?: profile.lastChapter.takeIf { c -> b == profile.lastBook && shelf.chaptersOf(b).any { it.id == c } } ?: shelf.chaptersOf(b).firstOrNull()?.id ?: 0

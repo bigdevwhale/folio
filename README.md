@@ -32,6 +32,7 @@ No ads, no purchases, no internet.
 ## A book
 
 - Pages turn like paper, with a curl. Each book has contents and an index of people, places, words and moods.
+- Add **chapters** while writing. Open **☰ Contents → Edit chapters** to rename or delete a chapter and choose where its pages go.
 - A book card tells who the book is, what it likes and how many pages and threads it holds.
 - Drops bind new books and buy sticker sets, lettering and paper – or a wax seal that keeps a page shut until a chosen day, a letter to your future self.
 - Any quote turns into a postcard for social networks.

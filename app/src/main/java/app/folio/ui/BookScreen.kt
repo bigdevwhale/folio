@@ -193,7 +193,7 @@ private fun Pages(app: App, id: String, pager: PagerState, ls: List<Leaf>, kind:
             Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0x33000000), .06f to Color.Transparent)))
             when (val l = ls[i]) {
                 Leaf.Title -> TitleLeaf(app, id, kind, look)
-                Leaf.Toc -> TocLeaf(app, ls, look, jump)
+                Leaf.Toc -> TocLeaf(app, id, ls, look, jump)
                 is Leaf.Note -> NoteLeaf(app, l, look, i + 1)
                 Leaf.Index -> IndexLeaf(app, ls, look, jump)
             }

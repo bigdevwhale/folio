@@ -115,32 +115,37 @@ private fun Stat(n: Int, l: String, look: BookLook) {
 }
 
 @Composable
-fun TocLeaf(app: App, ls: List<Leaf>, look: BookLook, jump: (Int) -> Unit) {
+fun TocLeaf(app: App, book: String, ls: List<Leaf>, look: BookLook, jump: (Int) -> Unit) {
     Column(Modifier.fillMaxSize().padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 24.dp).clipToBounds().verticalScroll(rememberScrollState()).padding(start = 14.dp, end = 10.dp, top = 8.dp, bottom = 2.dp)) {
         Image(painterResource(Art.head[0]), null, Modifier.fillMaxWidth().height(54.dp))
         BasicText(L("Оглавление", "Contents"), Modifier.fillMaxWidth().padding(vertical = 8.dp), style = TextStyle(fontFamily = look.title, fontSize = 30.sp, color = C.ink, textAlign = TextAlign.Center))
-        var chi = 0
-        ls.forEachIndexed { i, l ->
-            if (l is Leaf.Note) {
-                if (l.first && l.chapter != null) {
-                    TocRow(ROMAN[chi.coerceAtMost(ROMAN.lastIndex)], l.chapter.title, i + 1, look, big = true) { jump(i) }; chi++
-                }
-                TocRow("", l.page.title, i + 1, look, big = false) { jump(i) }
+        ChapterControls(app, book)
+        val notes = ls.mapIndexedNotNull { i, leaf -> (leaf as? Leaf.Note)?.let { IndexedValue(i, it) } }
+            .groupBy { it.value.chapter?.id }
+        app.shelf.chaptersOf(book).forEachIndexed { index, chapter ->
+            val entries = notes[chapter.id].orEmpty()
+            val first = entries.firstOrNull()?.index
+            TocRow(ROMAN.getOrNull(index) ?: (index + 1).toString(), chapter.title, first?.plus(1), look, big = true) {
+                if (first == null) app.write(book, chapter.id, useChapterForDraft = true) else jump(first)
             }
+            entries.forEach { (i, l) -> TocRow("", l.page.title, i + 1, look, big = false) { jump(i) } }
         }
+        notes[null]?.forEach { (i, l) -> TocRow("", l.page.title, i + 1, look, big = false) { jump(i) } }
         TocRow("❦", L("Указатель", "Index"), ls.size, look, big = true) { jump(ls.lastIndex) }
-        if (ls.none { it is Leaf.Note }) BasicText(L("Пока пусто. Перо внизу – первая страница.", "Empty so far. The quill below writes the first page."),
+        if (ls.none { it is Leaf.Note }) BasicText(L("Нажмите на главу, чтобы написать первую страницу.", "Tap a chapter to write its first page."),
             Modifier.padding(top = 18.dp), style = hand)
     }
 }
 
 @Composable
-private fun TocRow(num: String, t: String, page: Int, look: BookLook, big: Boolean, onClick: () -> Unit) {
+private fun TocRow(num: String, t: String, page: Int?, look: BookLook, big: Boolean, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = if (big) 6.dp else 2.dp, horizontal = if (big) 0.dp else 22.dp), verticalAlignment = Alignment.Bottom) {
-        if (big) BasicText(num, Modifier.width(24.dp), style = TextStyle(fontFamily = Plate, fontSize = 14.sp, color = C.ink2))
-        BasicText(t, Modifier.weight(1f, fill = false), style = TextStyle(fontFamily = if (big) look.title else look.body, fontSize = if (big) 19.sp else 14.sp, color = if (big) C.ink else C.ink2), maxLines = 1)
-        BasicText(" ·······································································", Modifier.weight(1f), style = TextStyle(fontSize = 10.sp, color = Color(0x667A5028)), maxLines = 1)
-        BasicText("$page", style = TextStyle(fontFamily = Plate, fontSize = 14.sp, color = C.ink2))
+        if (big) BasicText(num, Modifier.widthIn(min = 24.dp).padding(end = 4.dp), style = TextStyle(fontFamily = Plate, fontSize = 14.sp, color = C.ink2))
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
+            BasicText(t, style = TextStyle(fontFamily = if (big) look.title else look.body, fontSize = if (big) 19.sp else 14.sp, color = if (big) C.ink else C.ink2), maxLines = if (big) 3 else 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            BasicText(" ·······································································", Modifier.weight(1f), style = TextStyle(fontSize = 10.sp, color = Color(0x667A5028)), maxLines = 1)
+        }
+        BasicText(page?.toString() ?: L("+ Страница", "+ Page"), Modifier.padding(start = 4.dp), style = TextStyle(fontFamily = if (page == null) Hand else Plate, fontSize = 15.sp, color = if (page == null) look.accent else C.ink2))
     }
 }
 
