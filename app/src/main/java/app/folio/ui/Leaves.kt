@@ -45,6 +45,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -90,8 +91,8 @@ fun TitleLeaf(app: App, id: String, kind: Kind, look: BookLook) {
     val ps = app.shelf.pagesOf(id)
     val ch = app.shelf.chaptersOf(id)
     val threads = ps.sumOf { app.shelf.linksOf(it.id).size } / 2
-    Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Image(painterResource(Art.frontis[kindIndex.getValue(kind)]), null, Modifier.fillMaxWidth(.78f).aspectRatio(420f / 360f))
+    Column(Modifier.fillMaxSize().padding(24.dp).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Image(painterResource(Art.frontis[kindIndex.getValue(kind)]), null, Modifier.widthIn(max = 350.dp).fillMaxWidth(.78f).aspectRatio(420f / 360f))
         Spacer(Modifier.height(10.dp))
         BasicText(app.shelf.name(id), style = TextStyle(fontFamily = look.title, fontSize = 40.sp, color = look.accent, textAlign = TextAlign.Center, fontWeight = FontWeight.SemiBold))
         BasicText(kind.sort.uppercase(), style = TextStyle(fontFamily = Plate, fontSize = 13.sp, letterSpacing = 3.sp, color = C.ink2))
@@ -115,7 +116,7 @@ private fun Stat(n: Int, l: String, look: BookLook) {
 }
 
 @Composable
-fun TocLeaf(app: App, book: String, ls: List<Leaf>, look: BookLook, jump: (Int) -> Unit) {
+fun TocLeaf(app: App, book: String, ls: List<Leaf>, look: BookLook, selected: Int? = null, jump: (Int) -> Unit) {
     Column(Modifier.fillMaxSize().padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 24.dp).clipToBounds().verticalScroll(rememberScrollState()).padding(start = 14.dp, end = 10.dp, top = 8.dp, bottom = 2.dp)) {
         Image(painterResource(Art.head[0]), null, Modifier.fillMaxWidth().height(54.dp))
         BasicText(L("Оглавление", "Contents"), Modifier.fillMaxWidth().padding(vertical = 8.dp), style = TextStyle(fontFamily = look.title, fontSize = 30.sp, color = C.ink, textAlign = TextAlign.Center))
@@ -128,7 +129,7 @@ fun TocLeaf(app: App, book: String, ls: List<Leaf>, look: BookLook, jump: (Int) 
             TocRow(ROMAN.getOrNull(index) ?: (index + 1).toString(), chapter.title, first?.plus(1), look, big = true) {
                 if (first == null) app.write(book, chapter.id, useChapterForDraft = true) else jump(first)
             }
-            entries.forEach { (i, l) -> TocRow("", l.page.title, i + 1, look, big = false) { jump(i) } }
+            entries.forEach { (i, l) -> TocRow("", l.page.title, i + 1, look, big = false, active = i == selected) { jump(i) } }
         }
         notes[null]?.forEach { (i, l) -> TocRow("", l.page.title, i + 1, look, big = false) { jump(i) } }
         TocRow("❦", L("Указатель", "Index"), ls.size, look, big = true) { jump(ls.lastIndex) }
@@ -138,8 +139,9 @@ fun TocLeaf(app: App, book: String, ls: List<Leaf>, look: BookLook, jump: (Int) 
 }
 
 @Composable
-private fun TocRow(num: String, t: String, page: Int?, look: BookLook, big: Boolean, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = if (big) 6.dp else 2.dp, horizontal = if (big) 0.dp else 22.dp), verticalAlignment = Alignment.Bottom) {
+private fun TocRow(num: String, t: String, page: Int?, look: BookLook, big: Boolean, active: Boolean = false, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().background(if (active) C.mark else Color.Transparent, RoundedCornerShape(4.dp))
+        .clickable(onClick = onClick).padding(vertical = if (big) 6.dp else 4.dp, horizontal = if (big) 0.dp else 18.dp), verticalAlignment = Alignment.Bottom) {
         if (big) BasicText(num, Modifier.widthIn(min = 24.dp).padding(end = 4.dp), style = TextStyle(fontFamily = Plate, fontSize = 14.sp, color = C.ink2))
         Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
             BasicText(t, style = TextStyle(fontFamily = if (big) look.title else look.body, fontSize = if (big) 19.sp else 14.sp, color = if (big) C.ink else C.ink2), maxLines = if (big) 3 else 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
@@ -167,6 +169,15 @@ fun NoteLeaf(app: App, l: Leaf.Note, look: BookLook, n: Int, arrange: ((String) 
     val sizes = remember { androidx.compose.runtime.mutableStateMapOf<String, androidx.compose.ui.unit.IntSize>() }
     var textAt by remember { mutableStateOf(Offset.Zero) }
     val density = androidx.compose.ui.platform.LocalDensity.current
+    // Positions are stored in dp. Keep the original layout when the page temporarily narrows.
+    var columnWidth by remember { mutableIntStateOf(0) }
+    fun visibleSpot(key: String): Spot? {
+        val spot = spots[key] ?: return null
+        val image = sizes[key] ?: return spot
+        if (columnWidth <= 0) return spot
+        val rightmost = (columnWidth - image.width * spot.s).coerceAtLeast(0f) / density.density
+        return spot.copy(x = spot.x.coerceAtMost(rightmost))
+    }
     fun Modifier.outline(): Modifier = if (arrange == null) this else this.border(1.5.dp, Color(0x99B0302A), RoundedCornerShape(4.dp))
     fun Modifier.movable(@Suppress("UNUSED_PARAMETER") key: String): Modifier = this
     // which picture lies under a finger: the last placed on top wins
@@ -174,7 +185,7 @@ fun NoteLeaf(app: App, l: Leaf.Note, look: BookLook, n: Int, arrange: ((String) 
         val keys = listOf("photo", "drawing", "gif", "sticker")
         return keys.reversed().firstOrNull { k ->
             val sz = sizes[k] ?: return@firstOrNull false
-            val sp = spots[k]
+            val sp = visibleSpot(k)
             val o = sp?.let { Offset(it.x * density.density, it.y * density.density) } ?: flowAt[k] ?: return@firstOrNull false
             val sc = sp?.s ?: 1f
             androidx.compose.ui.geometry.Rect(o.x, o.y, o.x + sz.width * sc, o.y + sz.height * sc).inflate(12f).contains(at)
@@ -190,7 +201,7 @@ fun NoteLeaf(app: App, l: Leaf.Note, look: BookLook, n: Int, arrange: ((String) 
                 val pan = e.calculatePan()
                 val zoom = e.calculateZoom()
                 val turn = e.calculateRotation()
-                val cur = spots[key] ?: flowAt[key]?.let { o -> Spot(o.x / density.density, o.y / density.density) } ?: Spot(0f, 0f)
+                val cur = visibleSpot(key) ?: flowAt[key]?.let { o -> Spot(o.x / density.density, o.y / density.density) } ?: Spot(0f, 0f)
                 spots[key] = cur.copy(x = cur.x + pan.x / density.density, y = cur.y + pan.y / density.density, s = (cur.s * zoom).coerceIn(.4f, 2.5f), r = cur.r + turn)
                 arrange(Spot.json(spots))
                 e.changes.forEach { it.consume() }
@@ -228,11 +239,13 @@ fun NoteLeaf(app: App, l: Leaf.Note, look: BookLook, n: Int, arrange: ((String) 
     // on ruled paper the text keeps between the red lines
     val rule = Margins.of(app.shelf.book(p.book), app.shelf.kind(p.book))
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
-    val padL = rule?.let { maxWidth * it.first + 6.dp } ?: 34.dp
-    val padR = rule?.let { maxWidth * it.second + 6.dp } ?: 30.dp
-    Box(Modifier.fillMaxSize().padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 24.dp).clipToBounds()) {
+    val padL = rule?.let { maxWidth * it.first + 6.dp } ?: maxOf(34.dp, maxWidth * .085f)
+    val padR = rule?.let { maxWidth * it.second + 6.dp } ?: maxOf(30.dp, maxWidth * .08f)
+    val edge = maxOf(22.dp, maxHeight * .036f)
+    Box(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = edge).clipToBounds()) {
     Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
-    Box(Modifier.fillMaxWidth().padding(start = padL - 20.dp, end = padR - 20.dp, top = 8.dp, bottom = 2.dp).onGloballyPositioned { root = it }.then(arrangeInput)) {
+    Box(Modifier.fillMaxWidth().padding(start = padL - 20.dp, end = padR - 20.dp, top = 8.dp, bottom = 2.dp)
+        .onSizeChanged { columnWidth = it.width }.onGloballyPositioned { root = it }.then(arrangeInput)) {
     Column(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             BasicText((l.chapter?.title ?: "").uppercase(), Modifier.weight(1f), style = TextStyle(fontFamily = Plate, fontSize = 11.sp, letterSpacing = 2.sp, color = C.ink2))
@@ -253,7 +266,8 @@ fun NoteLeaf(app: App, l: Leaf.Note, look: BookLook, n: Int, arrange: ((String) 
         val txt = markup(p.text, look.accent)
         val style = TextStyle(fontFamily = look.body, fontSize = look.bodySize, color = C.ink, lineHeight = (look.line).em, fontStyle = if (look.italic) FontStyle.Italic else FontStyle.Normal)
         // pictures placed by hand become holes the text runs around
-        val holes = spots.mapNotNull { (k, sp) -> sizes[k]?.let { sz ->
+        val holes = spots.keys.mapNotNull { k -> sizes[k]?.let { sz ->
+            val sp = visibleSpot(k) ?: return@mapNotNull null
             val rad = Math.toRadians(sp.r.toDouble()); val c = Math.cos(rad).toFloat(); val sn = Math.sin(rad).toFloat()
             val w = sz.width * sp.s; val h = sz.height * sp.s
             val xs = listOf(0f, w * c, -h * sn, w * c - h * sn); val ys = listOf(0f, w * sn, h * c, w * sn + h * c)
@@ -344,7 +358,8 @@ fun NoteLeaf(app: App, l: Leaf.Note, look: BookLook, n: Int, arrange: ((String) 
                 }
             }
         }
-        Row(Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+        FlowRow(Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp, bottom = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (arrange == null) {
             BasicText(L("✎ править", "✎ edit"), Modifier.clickable { app.write(edit = p) }, style = TextStyle(fontFamily = Hand, fontSize = 15.sp, color = C.ink2))
             if (views.isNotEmpty() && p.id > 0) BasicText(L("✥ двигать", "✥ move"), Modifier.clickable { arranging = true }, style = TextStyle(fontFamily = Hand, fontSize = 15.sp, color = C.ink2))
@@ -354,7 +369,7 @@ fun NoteLeaf(app: App, l: Leaf.Note, look: BookLook, n: Int, arrange: ((String) 
         }
     }
     // the pictures placed by hand, over the page; they scroll with it
-    views.forEach { (key, v) -> spots[key]?.let { sp ->
+    views.forEach { (key, v) -> visibleSpot(key)?.let { sp ->
         v(Modifier.offset { androidx.compose.ui.unit.IntOffset((sp.x * density.density).toInt(), (sp.y * density.density).toInt()) }.movable(key)
             .onSizeChanged { sizes[key] = it }
             .graphicsLayer { scaleX = sp.s; scaleY = sp.s; rotationZ = sp.r; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f) }.outline())
@@ -388,6 +403,7 @@ private fun Voice(path: String, sec: Int) {
 }
 
 /** The index at the back: people, places and words with the pages they appear on. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun IndexLeaf(app: App, ls: List<Leaf>, look: BookLook, jump: (Int) -> Unit) {
     var kind by remember { mutableStateOf(0) }
@@ -398,7 +414,7 @@ fun IndexLeaf(app: App, ls: List<Leaf>, look: BookLook, jump: (Int) -> Unit) {
     Column(Modifier.fillMaxSize().padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 24.dp).clipToBounds().verticalScroll(rememberScrollState()).padding(start = 14.dp, end = 10.dp, top = 8.dp, bottom = 2.dp)) {
         Image(painterResource(Art.head[0]), null, Modifier.fillMaxWidth().height(54.dp))
         BasicText(L("Указатель", "Index"), Modifier.fillMaxWidth().padding(vertical = 6.dp), style = TextStyle(fontFamily = look.title, fontSize = 30.sp, color = C.ink, textAlign = TextAlign.Center))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)) {
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             listOf(L("Именной", "Names"), L("Предметный", "Subjects"), L("Места", "Places"), L("Настроения", "Moods")).forEachIndexed { i, t ->
                 BasicText(t, Modifier.background(if (kind == i) C.leather else Color(0x22000000), RoundedCornerShape(3.dp)).clickable { kind = i }.padding(horizontal = 7.dp, vertical = 3.dp),
                     style = TextStyle(fontFamily = Plate, fontSize = 12.sp, color = if (kind == i) C.goldText else C.ink2))
@@ -425,7 +441,7 @@ fun IndexLeaf(app: App, ls: List<Leaf>, look: BookLook, jump: (Int) -> Unit) {
 @Composable
 fun BookMenu(app: App, id: String, page: PageRow?, close: () -> Unit) {
     Box(Modifier.fillMaxSize().background(Color(0x99000000)).tapAway(close), contentAlignment = Alignment.BottomCenter) {
-        Column(Modifier.fillMaxWidth().background(C.paper, RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)).tapAway {}.padding(20.dp).padding(bottom = 24.dp)) {
+        Column(Modifier.widthIn(max = 540.dp).fillMaxWidth().background(C.paper, RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)).tapAway {}.verticalScroll(rememberScrollState()).padding(20.dp).padding(bottom = 24.dp)) {
             BasicText(app.shelf.name(id), style = heading)
             page?.let { BasicText("«${it.title}»", style = hand) }
             Spacer(Modifier.height(10.dp))
@@ -567,7 +583,7 @@ fun ArrangeDialog(app: App, l: Leaf.Note, look: BookLook, n: Int, close: () -> U
     var round by remember { mutableStateOf(0) }
     val kind = app.shelf.kind(l.page.book)
     androidx.compose.ui.window.Dialog(close, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(Modifier.fillMaxSize().background(Color(0xF0140E0A)).padding(horizontal = 12.dp, vertical = 26.dp)) {
+        Column(Modifier.widthIn(max = 704.dp).fillMaxSize().background(Color(0xF0140E0A)).padding(horizontal = 12.dp, vertical = 26.dp)) {
             BasicText(L("Двигайте картинки пальцем", "Drag the pictures"), style = TextStyle(fontFamily = Serif, fontSize = 20.sp, color = C.cream))
             BasicText(L("двумя пальцами – повернуть и изменить размер", "two fingers turn and resize them"), style = TextStyle(fontFamily = Hand, fontSize = 15.sp, color = Color(0xFFD9C8A8)))
             Box(Modifier.padding(top = 8.dp).fillMaxWidth().weight(1f).shadow(8.dp).clip(RoundedCornerShape(3.dp))) {

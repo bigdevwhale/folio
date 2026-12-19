@@ -16,6 +16,9 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -30,6 +33,9 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -55,14 +61,18 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.folio.data.BookRow
@@ -111,11 +121,18 @@ fun ShelfScreen(app: App) {
 
     BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF1B140F))) {
         val w = maxWidth; val h = maxHeight
+        val density = LocalDensity.current
+        val bottom = with(density) { WindowInsets.navigationBars.getBottom(this).toDp() }
+        val top = with(density) { WindowInsets.statusBars.getTop(this).toDp() }
+        val sceneHeight = maxOf(h, 480.dp + top + bottom)
         HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1) { bay ->
-            Bay(app, books.drop(bay * PER_BAY).take(PER_BAY), slot = withSlot && bay == books.size / PER_BAY, w = w, h = h, first = bay == 0, speech = speech, night = night)
+            Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                Bay(app, books.drop(bay * PER_BAY).take(PER_BAY), slot = withSlot && bay == books.size / PER_BAY,
+                    w = w, h = sceneHeight, first = bay == 0, speech = speech, top = top, bottom = bottom)
+            }
         }
         if (night) Box(Modifier.fillMaxSize().background(C.night))
-        Header(app, night, Modifier.align(Alignment.TopStart))
+        Header(app, night, Modifier.align(Alignment.TopCenter).widthIn(max = 1100.dp))
         if (bays > 1) BayDots(pager.currentPage, bays, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 84.dp)) { i -> }
         val scope = rememberCoroutineScope()
         if (pager.currentPage > 0) Arrow("‹", Modifier.align(Alignment.CenterStart)) { scope.launch { pager.animateScrollToPage(pager.currentPage - 1) } }
@@ -139,36 +156,67 @@ private fun BayDots(cur: Int, n: Int, modifier: Modifier, onPick: (Int) -> Unit)
     }
 }
 
-/** The background picture is 900×1599; its two boards sit at 53.5% and 83.8% of its height. */
+/** Widen the plain middle of the painting, keeping the lamp, window and inkwell in proportion. */
 @Composable
-private fun Bay(app: App, books: List<BookRow>, slot: Boolean, w: Dp, h: Dp, first: Boolean, speech: Pair<String, String>?, night: Boolean) {
-    val scale = maxOf(w.value / 900f, h.value / 1599f)
-    val imgH = 1599f * scale
-    val top = (h.value - imgH) / 2f - h.value * .043f
-    val board1 = (top + .535f * imgH).dp
-    val board2 = (top + .838f * imgH).dp
-    Box(Modifier.fillMaxSize()) {
-        Image(painterResource(Art.shelf), null, Modifier.fillMaxSize().offset(y = (-h.value * .043f).dp), contentScale = ContentScale.Crop)
-        Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color.Transparent, Color(0x8C0A080E)), radius = w.value * 2.2f)))
-        if (!first) Box(Modifier.fillMaxHeight().width(14.dp).background(Brush.horizontalGradient(listOf(Color(0xE6160E09), Color.Transparent))))
-        if (app.profile.threads) Threads(app, books, board1, board2, w)
-        Row1(app, books.take(3), board1, w, if (slot && books.size < 3) true else false, speech)
-        Row1(app, books.drop(3), board2, w, slot && books.size >= 3, speech)
+private fun ShelfPainting(height: Dp, offset: Dp) {
+    val image = ImageBitmap.imageResource(Art.shelf)
+    androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+        val h = height.roundToPx()
+        val edge = (image.width * .36f).toInt()
+        val side = edge * h / image.height
+        fun strip(x: Int, width: Int, left: Int, span: Int) {
+            drawImage(image, IntOffset(x, 0), IntSize(width, image.height),
+                IntOffset(left, offset.roundToPx()), IntSize(span, h))
+        }
+        val width = size.width.toInt()
+        val originalWidth = image.width * h / image.height
+        if (width <= originalWidth) {
+            strip(0, image.width, (width - originalWidth) / 2, originalWidth)
+        } else {
+            strip(0, edge, 0, side)
+            strip(edge, image.width - edge * 2, side, width - side * 2)
+            strip(image.width - edge, edge, width - side, side)
+        }
+    }
+}
+
+/** Both boards and the thread endpoints share the coordinates of the painted shelves. */
+@Composable
+private fun Bay(app: App, books: List<BookRow>, slot: Boolean, w: Dp, h: Dp, first: Boolean, speech: Pair<String, String>?, top: Dp, bottom: Dp) {
+    val available = h - bottom - top
+    val board2 = minOf(h * .795f, h - bottom - 114.dp)
+    val board1 = board2 - minOf(h * .303f, available * .32f)
+    val imageH = (board2 - board1) / .303f
+    val offset = board1 - imageH * .535f
+    val width = minOf(w, 1080.dp)
+    val scale = minOf((board2 - board1 - 52.dp) / 172.dp, (width / 390.dp).coerceIn(1f, 1.65f))
+    Box(Modifier.fillMaxWidth().height(h), contentAlignment = Alignment.TopCenter) {
+        ShelfPainting(imageH, offset)
+        Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color.Transparent, Color(0x8C0A080E)),
+            radius = with(LocalDensity.current) { maxOf(w, h).toPx() * .64f })))
+        if (!first) Box(Modifier.align(Alignment.TopStart).fillMaxHeight().width(14.dp).background(Brush.horizontalGradient(listOf(Color(0xE6160E09), Color.Transparent))))
+        Box(Modifier.width(width).fillMaxHeight()) {
+            if (app.profile.threads) Threads(app, books, board1, board2, width, scale)
+            Row1(app, books.take(3), board1, width, slot && books.size < 3, speech, scale)
+            Row1(app, books.drop(3), board2, width, slot && books.size >= 3, speech, scale)
+        }
     }
 }
 
 @Composable
-private fun Row1(app: App, row: List<BookRow>, board: Dp, w: Dp, slot: Boolean, speech: Pair<String, String>?) {
+private fun Row1(app: App, row: List<BookRow>, board: Dp, w: Dp, slot: Boolean, speech: Pair<String, String>?, scale: Float) {
     val cells = 3
     val cw = w / cells
     Box(Modifier.fillMaxWidth()) {
         row.forEachIndexed { i, b ->
-            Box(Modifier.offset(x = cw * i, y = board - 190.dp).width(cw).height(240.dp)) {
-                LivingBook(app, b, i, speech?.takeIf { it.first == b.id }?.second)
+            val height = 190.dp * scale
+            Box(Modifier.offset(x = cw * i, y = board - height).width(cw).height(height + 50.dp)) {
+                LivingBook(app, b, i, speech?.takeIf { it.first == b.id }?.second, scale)
             }
         }
         if (slot) {
-            Box(Modifier.offset(x = cw * row.size + 10.dp, y = board - 140.dp).width(cw - 20.dp).height(120.dp)
+            val width = minOf(cw - 20.dp, 120.dp * scale.coerceAtLeast(.9f))
+            Box(Modifier.offset(x = cw * row.size + (cw - width) / 2, y = board - 120.dp * scale - 20.dp).width(width).height(120.dp * scale)
                 .border(1.5.dp, Color(0x99E6C983), RoundedCornerShape(6.dp)).clickable { app.sheet(Sheet.Bind()) }, contentAlignment = Alignment.Center) {
                 BasicText(L("+\nпереплести\nновую книгу", "+\nbind a\nnew book"), style = TextStyle(fontFamily = Hand, fontSize = 15.sp, color = C.goldText, textAlign = TextAlign.Center, lineHeight = 17.sp))
             }
@@ -178,7 +226,7 @@ private fun Row1(app: App, row: List<BookRow>, board: Dp, w: Dp, slot: Boolean, 
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun LivingBook(app: App, b: BookRow, i: Int, says: String?) {
+private fun LivingBook(app: App, b: BookRow, i: Int, says: String?, scale: Float) {
     val kind = Kind.of(b.kind)
     val mien = app.shelf.mien(b, app.fedNow, app.profile.memDone)
     val lvl = app.shelf.level(b.id)
@@ -192,7 +240,7 @@ private fun LivingBook(app: App, b: BookRow, i: Int, says: String?) {
     var hop by remember { mutableStateOf(0f) }
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom) {
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
-            BookArt(kind, mien.frame, b.cover, Modifier.height(bookH).graphicsLayer {
+            BookArt(kind, mien.frame, b.cover, Modifier.height(bookH * scale).graphicsLayer {
                 transformOrigin = TransformOrigin(.5f, 1f)
                 scaleY = 1f + breathe * (if (calm) .008f else .018f)
                 scaleX = 1f - breathe * .006f
@@ -251,7 +299,7 @@ private fun ShelfObj(img: Int, label: String, onClick: () -> Unit) {
 /** The walnut ledge at the bottom with the five rooms of the library. */
 @Composable
 fun Dock(cur: Screen, app: App, modifier: Modifier) {
-    Box(modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 6.dp, vertical = 6.dp).height(78.dp)) {
+    Box(modifier.widthIn(max = 640.dp).fillMaxWidth().navigationBarsPadding().padding(horizontal = 6.dp, vertical = 6.dp).height(78.dp)) {
         Image(painterResource(Art.dock), null, Modifier.fillMaxWidth().height(40.dp).align(Alignment.BottomCenter), contentScale = ContentScale.FillBounds)
         Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.Bottom) {
             DockBtn(Art.ui[0], L("Полка", "Shelf"), cur == Screen.Shelf) { app.go(Screen.Shelf) }
@@ -274,7 +322,7 @@ private fun DockBtn(img: Int, label: String, on: Boolean, big: Boolean = false, 
 
 /** Red threads between books whose pages are linked; a link to a book on another shelf runs off the edge. */
 @Composable
-private fun Threads(app: App, books: List<BookRow>, board1: Dp, board2: Dp, w: Dp) {
+private fun Threads(app: App, books: List<BookRow>, board1: Dp, board2: Dp, w: Dp, scale: Float) {
     val all = app.shelf.books
     val pairs = remember(app.shelf.threads, all) {
         val bookOf = app.shelf.pages.associate { it.id to it.book }
@@ -290,7 +338,7 @@ private fun Threads(app: App, books: List<BookRow>, board1: Dp, board2: Dp, w: D
         val cw = w.toPx() / 3
         fun pos(id: String): Offset? {
             val i = books.indexOfFirst { it.id == id }
-            if (i >= 0) return Offset(cw * (i % 3) + cw / 2, (if (i < 3) board1 else board2).toPx() - 78.dp.toPx())
+            if (i >= 0) return Offset(cw * (i % 3) + cw / 2, (if (i < 3) board1 else board2).toPx() - (20.dp + 58.dp * scale).toPx())
             val j = all.indexOfFirst { it.id == id }; if (j < 0) return null
             val first = all.indexOfFirst { it.id == books.firstOrNull()?.id }
             return Offset(if (j < first) -6.dp.toPx() else size.width + 6.dp.toPx(), board1.toPx() - 150.dp.toPx() + (j % 3) * 30.dp.toPx())

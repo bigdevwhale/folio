@@ -19,6 +19,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -161,7 +167,7 @@ fun Root(lib: Library, open: String?, shared: MutableStateFlow<String?>, reopen:
         when { fed != null -> fed = null; sheet != null -> sheet = null; else -> screen = trail.removeLastOrNull() ?: Screen.Shelf }
     }
 
-    Box(Modifier.fillMaxSize().background(C.wood)) {
+    Box(Modifier.fillMaxSize().background(C.wood).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
         AnimatedContent(screen, transitionSpec = {
             (fadeIn(tween(280)) + scaleIn(tween(320), initialScale = .96f)) togetherWith (fadeOut(tween(200)) + scaleOut(tween(260), targetScale = 1.03f))
         }, label = "screen") { sc ->
@@ -176,10 +182,10 @@ fun Root(lib: Library, open: String?, shared: MutableStateFlow<String?>, reopen:
         if (screen !is Screen.Book) Dock(screen, app, Modifier.align(Alignment.BottomCenter))
         if (sheet == null && fed == null) {
             val key = when (screen) { Screen.Shelf -> "shelf"; is Screen.Book -> "book"; Screen.Ledger -> "ledger"; Screen.Spells -> "spells"; Screen.Plates -> "plates" }
-            FirstHint(app, key, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (screen is Screen.Book) 78.dp else 96.dp))
+            FirstHint(app, key, Modifier.align(Alignment.BottomCenter).widthIn(max = 560.dp).navigationBarsPadding().padding(bottom = if (screen is Screen.Book) 78.dp else 96.dp))
         }
 
-        SheetHost(sheet != null, { sheet = null }) {
+        SheetHost(sheet != null, { sheet = null }, writing = sheet is Sheet.Write) {
             when (val sh = sheet) {
                 is Sheet.Write -> WriteSheet(app, sh.draft, restored = sh.restored)
                 is Sheet.Style -> StyleSheet(app, sh.book)
@@ -193,10 +199,10 @@ fun Root(lib: Library, open: String?, shared: MutableStateFlow<String?>, reopen:
                 null -> {}
             }
         }
-        if (sheet is Sheet.Write) FirstHint(app, "write", Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 4.dp))
+        if (sheet is Sheet.Write) FirstHint(app, "write", Modifier.align(Alignment.TopCenter).widthIn(max = 560.dp).statusBarsPadding().padding(top = 4.dp))
         fed?.let { f -> FeedScene(app, f) { fed = null } }
 
-        AnimatedVisibility(toast != null, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(12.dp),
+        AnimatedVisibility(toast != null, Modifier.align(Alignment.TopCenter).widthIn(max = 560.dp).statusBarsPadding().padding(12.dp),
             enter = slideInVertically { -it } + fadeIn(), exit = slideOutVertically { -it } + fadeOut()) {
             val t = toast
             Row(Modifier.shadow(8.dp, RoundedCornerShape(4.dp)).background(C.paper, RoundedCornerShape(4.dp)).padding(horizontal = 14.dp, vertical = 10.dp).fillMaxWidth(),

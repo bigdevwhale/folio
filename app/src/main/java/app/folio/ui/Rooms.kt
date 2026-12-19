@@ -18,6 +18,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -34,6 +35,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -132,7 +135,7 @@ fun LedgerScreen(app: App) {
     Box(Modifier.fillMaxSize().background(C.paper)) {
         Image(painterResource(Art.paper.getValue("ledger")), null, Modifier.fillMaxSize().alpha(.55f), contentScale = ContentScale.Crop)
         Veil()
-        LazyColumn(Modifier.fillMaxSize().drawBehind { // the ledger's red margin rule
+        LazyColumn(Modifier.align(Alignment.TopCenter).widthIn(max = 800.dp).fillMaxSize().navigationBarsPadding().drawBehind { // the ledger's red margin rule
             drawLine(Color(0x66B0302A), Offset(58.dp.toPx(), 0f), Offset(58.dp.toPx(), size.height), 1.5.dp.toPx())
             drawLine(Color(0x33B0302A), Offset(61.dp.toPx(), 0f), Offset(61.dp.toPx(), size.height), 1.dp.toPx())
         }, contentPadding = PaddingValues(bottom = 120.dp)) {
@@ -183,7 +186,7 @@ fun LedgerScreen(app: App) {
         }
         if (sel.isNotEmpty()) {
             val picked = all.filter { it.id in sel }
-            Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp, start = 12.dp, end = 12.dp).fillMaxWidth()
+            Column(Modifier.align(Alignment.BottomCenter).widthIn(max = 800.dp).navigationBarsPadding().padding(bottom = 96.dp, start = 12.dp, end = 12.dp).fillMaxWidth()
                 .shadow(8.dp, RoundedCornerShape(10.dp)).background(C.wood2, RoundedCornerShape(10.dp)).border(1.dp, C.gold, RoundedCornerShape(10.dp)).padding(12.dp)) {
                 if (moving) {
                     BasicText(L("Переложить в книгу:", "Move into the book:"), style = TextStyle(fontFamily = Hand, fontSize = 16.sp, color = C.goldText))
@@ -350,7 +353,7 @@ fun SpellsScreen(app: App) {
     Box(Modifier.fillMaxSize().background(Color(0xFF14101C))) {
         Image(painterResource(Art.night), null, Modifier.fillMaxSize().alpha(.6f), contentScale = ContentScale.Crop)
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC0E0A14)), startY = 600f)))
-        LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = 120.dp)) {
+        LazyColumn(Modifier.align(Alignment.TopCenter).widthIn(max = 760.dp).fillMaxSize().navigationBarsPadding(), list, contentPadding = PaddingValues(bottom = 120.dp)) {
             item { Banner(L("Заклинания", "Spells"), L("Положите слова в круг – книги отдадут все страницы, где они встречаются вместе", "Lay words in the circle – the books give up every page where they meet"), dark = true) }
             item { Circle(runes, n, spin.value, flash.value, { runes.remove(it) }) { doCast() } }
             item {
@@ -575,10 +578,11 @@ fun PlatesScreen(app: App) {
     )
     val got = plates.count { it.ok }
     val days = java.time.temporal.ChronoUnit.DAYS.between(LocalDate.now(), LocalDate.of(LocalDate.now().year, 12, 31))
-    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF4A1E18), Color(0xFF2A1410))))) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF4A1E18), Color(0xFF2A1410))))) {
         Image(painterResource(Art.endpaper[0]), null, Modifier.fillMaxSize().alpha(.12f), contentScale = ContentScale.Crop)
-        LazyVerticalGrid(GridCells.Fixed(2), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 120.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            item(span = { GridItemSpan(2) }) {
+        val columns = if (maxWidth >= 600.dp) GridCells.Adaptive(180.dp) else GridCells.Fixed(2)
+        LazyVerticalGrid(columns, Modifier.align(Alignment.TopCenter).widthIn(max = 1180.dp).fillMaxSize().navigationBarsPadding(), contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 120.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Banner(L("Экслибрисы", "Ex libris"), L("Наклейки на форзаце – за то, как вы ведёте книги", "Bookplates – for the way you keep your books"), dark = true)
                     Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -589,8 +593,8 @@ fun PlatesScreen(app: App) {
                 }
             }
             items(plates.size) { i -> PlateView(app, plates[i], i) }
-            item(span = { GridItemSpan(2) }) { Yearbook(app, days) }
-            item(span = { GridItemSpan(2) }) {
+            item(span = { GridItemSpan(maxLineSpan) }) { Yearbook(app, days) }
+            item(span = { GridItemSpan(maxLineSpan) }) {
                 Column(Modifier.padding(top = 10.dp)) {
                     BasicText(L("Переплётная", "The bindery"), style = TextStyle(fontFamily = Serif, fontSize = 26.sp, color = C.cream))
                     BasicText(L("новые живые книги – за 120 капель, можно несколько одного вида · у вас ${app.profile.ink}", "new living books for 120 drops, several of a kind too · you have ${app.profile.ink}"),

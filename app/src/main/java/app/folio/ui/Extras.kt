@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -98,7 +99,7 @@ fun LockScreen(p: Profile, open: () -> Unit) {
     }
     Box(Modifier.fillMaxSize().background(C.wood), contentAlignment = Alignment.Center) {
         Image(painterResource(Art.shelf), null, Modifier.fillMaxSize().alpha(.35f), contentScale = ContentScale.Crop)
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
             BookArt(Kind.ELDER, 3, null, Modifier.size(150.dp))
             BasicText(L("Книги спят под замком", "The books sleep under lock"), Modifier.padding(top = 8.dp), style = TextStyle(fontFamily = Serif, fontSize = 24.sp, color = C.cream))
             BasicText(if (wrong) L("не тот код – попробуйте ещё", "wrong code – try again") else L("введите код застёжки", "enter the clasp code"),
@@ -328,7 +329,7 @@ fun SealSheet(app: App, pageId: Long) {
 @Composable
 fun SealedLeaf(p: app.folio.data.PageRow, look: BookLook) {
     val fmt = DateTimeFormatter.ofPattern("d MMMM yyyy", java.util.Locale(L("ru", "en")))
-    Column(Modifier.fillMaxSize().padding(30.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+    Column(Modifier.fillMaxSize().padding(30.dp).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         BasicText(p.title, style = TextStyle(fontFamily = look.title, fontSize = 26.sp, color = C.ink, textAlign = TextAlign.Center))
         Box(Modifier.padding(vertical = 20.dp).width(230.dp).height(150.dp).rotate(-2f).shadow(6.dp).background(Color(0xFFEDE0C2)), contentAlignment = Alignment.Center) {
             androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
@@ -358,7 +359,7 @@ private val INKS = listOf(
 @Composable
 fun MoodDialog(app: App, close: () -> Unit) {
     androidx.compose.ui.window.Dialog(close, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
-        Box(Modifier.fillMaxWidth(.94f).fillMaxHeight(.9f).clip(RoundedCornerShape(6.dp))) {
+        Box(Modifier.widthIn(max = 700.dp).fillMaxWidth(.94f).fillMaxHeight(.9f).clip(RoundedCornerShape(6.dp))) {
             Image(painterResource(Art.paper.getValue("elder")), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             Veil()
             MoodEditor(app, close)
@@ -487,7 +488,7 @@ fun ThreadDialog(app: App, self: Long?, tied: Set<Long>, toggle: (Long, Boolean)
     val first = remember { tied }
     val fmt = remember { DateTimeFormatter.ofPattern("d MMM yyyy", java.util.Locale(L("ru", "en"))) }
     androidx.compose.ui.window.Dialog(close, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
-        Box(Modifier.fillMaxWidth(.94f).fillMaxHeight(.9f).clip(RoundedCornerShape(6.dp))) {
+        Box(Modifier.widthIn(max = 700.dp).fillMaxWidth(.94f).fillMaxHeight(.9f).clip(RoundedCornerShape(6.dp))) {
             Image(painterResource(Art.paper.getValue("elder")), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             Veil()
             Column(Modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 20.dp)) {

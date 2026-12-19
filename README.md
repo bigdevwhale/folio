@@ -33,6 +33,7 @@ No ads, no purchases, no internet.
 
 - Pages turn like paper, with a curl. Each book has contents and an index of people, places, words and moods.
 - Add **chapters** while writing. Open **☰ Contents → Edit chapters** to rename or delete a chapter and choose where its pages go.
+- **On a tablet**, turn the screen sideways. When there’s room, the contents or index sits to the left of the open page. While writing, you can use the tools and fields beside your text.
 - A book card tells who the book is, what it likes and how many pages and threads it holds.
 - Drops bind new books and buy sticker sets, lettering and paper – or a wax seal that keeps a page shut until a chosen day, a letter to your future self.
 - Any quote turns into a postcard for social networks.

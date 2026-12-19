@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -64,14 +65,14 @@ fun DrawPad(dir: File, close: () -> Unit, done: (String) -> Unit) {
     var width by remember { mutableStateOf(.012f) }
     var side by remember { mutableStateOf(1f) }
     var tick by remember { mutableStateOf(0) }
-    Box(Modifier.fillMaxSize().background(Color(0xF0140E0A)).tapAway {}) {
-        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Box(Modifier.fillMaxSize().background(Color(0xF0140E0A)).tapAway {}, contentAlignment = Alignment.Center) {
+        Column(Modifier.widthIn(max = 800.dp).fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 BasicText(L("Рисунок на поля", "A drawing for the margin"), Modifier.weight(1f), style = TextStyle(fontFamily = Serif, fontSize = 24.sp, color = C.cream))
                 BasicText(L("отмена", "cancel"), Modifier.clickable(onClick = close).padding(8.dp), style = TextStyle(fontFamily = Hand, fontSize = 17.sp, color = C.goldText))
             }
             Spacer(Modifier.height(10.dp))
-            Box(Modifier.fillMaxWidth().aspectRatio(1f).shadow(8.dp).background(Color(0xFFFBF6EA))) {
+            Box(Modifier.weight(1f, fill = false).aspectRatio(1f).shadow(8.dp).background(Color(0xFFFBF6EA))) {
                 Canvas(Modifier.fillMaxSize().onSizeChanged { side = it.width.toFloat() }.pointerInput(color, width) {
                     detectDragGestures(
                         onDragStart = { o -> strokes += Stroke1(color, width, mutableListOf(o / side)); tick++ },
@@ -101,7 +102,6 @@ fun DrawPad(dir: File, close: () -> Unit, done: (String) -> Unit) {
                 BasicText(L("↶ назад", "↶ undo"), Modifier.clickable { if (strokes.isNotEmpty()) strokes.removeAt(strokes.lastIndex) }.padding(6.dp), style = TextStyle(fontFamily = Hand, fontSize = 17.sp, color = C.cream))
                 BasicText(L("стереть", "clear"), Modifier.clickable { strokes.clear() }.padding(6.dp), style = TextStyle(fontFamily = Hand, fontSize = 17.sp, color = C.cream))
             }
-            Spacer(Modifier.weight(1f))
             BigButton(L("Вклеить в страницу", "Glue it into the page"), enabled = strokes.isNotEmpty()) { save(dir, strokes)?.let(done) }
         }
     }

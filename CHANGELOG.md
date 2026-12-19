@@ -6,6 +6,18 @@ line "<!-- tg", then 2-4 short lines in Russian for users (what is new, what is 
 then close it like any HTML comment. The release notes carry it, and the chat bot posts those lines.
 -->
 
+## [1.0.3] - 2026-12-19
+
+- Read and write in portrait or landscape on tablets. On wide screens, browse the contents or index beside the open page.
+- In the wide editor, tools and fields sit beside your draft. Your text and reading position carry over when you resize the window.
+- The bookshelf, drawing canvas and bookplate grid now fit the available space. Phones keep the familiar portrait layout.
+
+<!-- tg
+«Фолиант» 1.0.3 теперь поддерживает обе ориентации экрана на планшетах.
+На широком экране слева видно оглавление или указатель, справа — открытую страницу.
+В редакторе вклейки и поля теперь рядом с текстом. При повороте экрана черновик сохраняется.
+-->
+
 ## [1.0.2] - 2026-12-19
 
 - Create a chapter while writing or from the table of contents. Tap an empty chapter to write its first page.

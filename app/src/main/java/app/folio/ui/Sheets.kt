@@ -36,11 +36,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -100,22 +102,31 @@ import java.util.UUID
 
 /** A paper sheet that slides up over a dark veil, sealed with red wax at the top. */
 @Composable
-fun SheetHost(open: Boolean, close: () -> Unit, content: @Composable () -> Unit) {
+fun SheetHost(open: Boolean, close: () -> Unit, writing: Boolean = false, content: @Composable () -> Unit) {
     AnimatedVisibility(open, enter = fadeIn(tween(200)), exit = fadeOut(tween(200))) {
         Box(Modifier.fillMaxSize().background(Color(0x8C000000)).tapAway(close))
     }
     AnimatedVisibility(open, Modifier.fillMaxSize(), enter = slideInVertically(tween(320)) { it }, exit = slideOutVertically(tween(240)) { it }) {
-        Box(Modifier.fillMaxSize().imePadding(), contentAlignment = Alignment.BottomCenter) {
+        BoxWithConstraints(Modifier.fillMaxSize().imePadding(), contentAlignment = Alignment.BottomCenter) {
             val footer = remember { mutableStateOf<(@Composable () -> Unit)?>(null) }
-            Box(Modifier.fillMaxWidth().heightIn(max = 760.dp).fillMaxHeight(.92f).wrapIfShort()) {
-                Column(Modifier.fillMaxWidth().padding(top = 16.dp).shadow(16.dp, RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp))
-                    .background(C.paper, RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp)).tapAway {}) {
-                    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 18.dp, bottom = 18.dp)) {
-                        androidx.compose.runtime.CompositionLocalProvider(LocalFooter provides footer) { content() }
+            val tablet = maxWidth >= 600.dp
+            val split = writing && maxWidth >= 840.dp
+            val shape = if (tablet) RoundedCornerShape(10.dp) else RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp)
+            val width = if (split) 1100.dp else 660.dp
+            Box(Modifier.align(if (tablet) Alignment.Center else Alignment.BottomCenter)
+                .widthIn(max = width).fillMaxWidth(if (tablet) .94f else 1f)
+                .heightIn(max = if (tablet) 1040.dp else 760.dp).fillMaxHeight(.92f)) {
+                Column(Modifier.fillMaxWidth().padding(top = 16.dp).shadow(16.dp, shape)
+                    .background(C.paper, shape).tapAway {}) {
+                    val scroll = rememberScrollState()
+                    Column(Modifier.weight(1f, fill = false).then(if (split) Modifier else Modifier.verticalScroll(scroll))
+                        .padding(horizontal = 16.dp, vertical = 18.dp)) {
+                        androidx.compose.runtime.CompositionLocalProvider(LocalFooter provides footer, LocalSplitWriter provides split) { content() }
                         if (footer.value == null) Spacer(Modifier.navigationBarsPadding())
                     }
                     // a button that stays above the keyboard while the rest scrolls
-                    footer.value?.let { f -> Box(Modifier.fillMaxWidth().background(C.paper).navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = 10.dp)) { f() } }
+                    footer.value?.let { f -> Box(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 620.dp).fillMaxWidth()
+                        .navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = 10.dp)) { f() } }
                 }
                 Seal(Modifier.align(Alignment.TopCenter))
             }
@@ -123,7 +134,20 @@ fun SheetHost(open: Boolean, close: () -> Unit, content: @Composable () -> Unit)
     }
 }
 
-private fun Modifier.wrapIfShort() = this
+private val LocalSplitWriter = androidx.compose.runtime.staticCompositionLocalOf { false }
+
+@Composable
+private fun WriterColumns(page: @Composable () -> Unit, tools: @Composable () -> Unit) {
+    if (LocalSplitWriter.current) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            Column(Modifier.weight(1.35f).verticalScroll(rememberScrollState())) { page() }
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { tools() }
+        }
+    } else {
+        page()
+        tools()
+    }
+}
 
 /** Lets a sheet pin its main button under the scrolling part. */
 val LocalFooter = androidx.compose.runtime.staticCompositionLocalOf<androidx.compose.runtime.MutableState<(@Composable () -> Unit)?>> { mutableStateOf(null) }
@@ -247,6 +271,7 @@ fun WriteSheet(app: App, start: Draft, openDrawer: String? = null, restored: Boo
     androidx.compose.runtime.SideEffect { footer.value = { BigButton(feedLabel, enabled = !d.empty && rec == null) { feedNow() } } }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { footer.value = null } }
 
+    WriterColumns(page = {
     SheetTitle(if (d.edit != null) L("Правка страницы", "Editing a page") else L("Новая страница", "A new page"))
     if (fresh) Row(Modifier.padding(bottom = 6.dp).fillMaxWidth().background(Color(0x22C99A2E), RoundedCornerShape(6.dp)).padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         BasicText(L("Черновик сохранился – продолжаем с того же места.", "Your draft was kept – carry on."), Modifier.weight(1f), style = TextStyle(fontFamily = Hand, fontSize = 15.sp, color = C.ink))
@@ -285,7 +310,7 @@ fun WriteSheet(app: App, start: Draft, openDrawer: String? = null, restored: Boo
             Box(Modifier.padding(top = 8.dp, bottom = 10.dp).fillMaxWidth(.5f).height(1.dp).background(Color(0x337A5028)))
             Box {
                 if (d.text.isEmpty()) BasicText(kind.question, style = TextStyle(fontFamily = look.body, fontSize = 16.sp, color = C.ink2.copy(alpha = .6f)))
-                BasicTextField(d.text, { d = d.copy(text = it) }, Modifier.fillMaxWidth().heightIn(min = 140.dp), textStyle = TextStyle(fontFamily = look.body, fontSize = 17.sp, color = C.ink, lineHeight = 24.sp), cursorBrush = SolidColor(C.leather),
+                BasicTextField(d.text, { d = d.copy(text = it) }, Modifier.fillMaxWidth().heightIn(min = if (LocalSplitWriter.current) 240.dp else 140.dp), textStyle = TextStyle(fontFamily = look.body, fontSize = 17.sp, color = C.ink, lineHeight = 24.sp), cursorBrush = SolidColor(C.leather),
                     visualTransformation = MarkerLive)
             }
             // what is glued in, shown as it will sit on the page; ✕ takes it off
@@ -352,8 +377,9 @@ fun WriteSheet(app: App, start: Draft, openDrawer: String? = null, restored: Boo
         ArrangeDialog(app, Leaf.Note(row, app.shelf.chaptersOf(d.book).firstOrNull { it.id == d.chapter }, false), look, app.shelf.pagesOf(d.book).size + 1,
             { preview = false }) { lay -> d = d.copy(layout = lay.orEmpty()); preview = false }
     }
-    // tools
-    Row(Modifier.fillMaxWidth().padding(top = 12.dp).background(Color(0x12785028), RoundedCornerShape(10.dp)).padding(vertical = 10.dp), horizontalArrangement = Arrangement.SpaceAround) {
+    }, tools = {
+    if (LocalSplitWriter.current) SheetTitle(L("Вклейки и поля", "Keepsakes and fields"))
+    Row(Modifier.fillMaxWidth().padding(top = 12.dp).background(Color(0x12785028), RoundedCornerShape(10.dp)).padding(vertical = 10.dp)) {
         Tool(Art.marker, L("маркер", "marker"), false) { d = d.copy(text = d.text + if (d.text.endsWith("==")) "" else " ====") }
         Tool(Art.tool[2], L("фото", "photo"), d.photo != null) { drawer = if (drawer == "photo") null else "photo" }
         Tool(Art.tool[1], L("рисунок", "drawing"), d.drawing != null) { drawer = null; drawing = true }
@@ -415,9 +441,6 @@ fun WriteSheet(app: App, start: Draft, openDrawer: String? = null, restored: Boo
                 else L("долгое нажатие – отклеить навсегда", "long press – remove for good"), Modifier.padding(top = 6.dp), style = TextStyle(fontFamily = Hand, fontSize = 13.sp, color = C.ink2))
         }
     }
-    if (drawing) androidx.compose.ui.window.Dialog({ drawing = false }, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        DrawPad(app.lib.media, { drawing = false }) { path -> d = d.copy(drawing = path); drawing = false }
-    }
     val fields = app.shelf.fields(d.book)
     var inks by remember { mutableStateOf(false) }
     val extraName = app.shelf.book(d.book)?.extra
@@ -474,9 +497,13 @@ fun WriteSheet(app: App, start: Draft, openDrawer: String? = null, restored: Boo
         style = TextStyle(fontFamily = Hand, fontSize = 14.sp, color = C.ink2))
     if (d.edit == null && !d.empty) BasicText(L("выбросить черновик", "throw the draft away"), Modifier.padding(top = 6.dp).clickable { app.lib.saveDraft(null); d = Draft(d.book, d.chapter); app.sheet(null) },
         style = TextStyle(fontFamily = Hand, fontSize = 14.sp, color = C.ink2, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline))
+    })
+    if (drawing) androidx.compose.ui.window.Dialog({ drawing = false }, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        DrawPad(app.lib.media, { drawing = false }) { path -> d = d.copy(drawing = path); drawing = false }
+    }
     if (full) androidx.compose.ui.window.Dialog({ full = false }, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         // only the page and the pen: a long entry, the keyboard never hides the button
-        Column(Modifier.fillMaxSize().background(C.wood).statusBarsPadding().imePadding().navigationBarsPadding().padding(10.dp)) {
+        Column(Modifier.widthIn(max = 740.dp).fillMaxSize().background(C.wood).statusBarsPadding().imePadding().navigationBarsPadding().padding(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 BasicText(L("‹ свернуть", "‹ back"), Modifier.clickable { full = false }.padding(8.dp), style = TextStyle(fontFamily = Hand, fontSize = 17.sp, color = Color(0xFFE9DCC0)))
                 Spacer(Modifier.weight(1f))
@@ -527,10 +554,10 @@ private fun Off(onClick: () -> Unit) = Box(Modifier.size(22.dp).shadow(2.dp, Cir
 }
 
 @Composable
-private fun Tool(img: Int, t: String, on: Boolean, onClick: () -> Unit) {
-    Column(Modifier.width(56.dp).clickable(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
+private fun RowScope.Tool(img: Int, t: String, on: Boolean, onClick: () -> Unit) {
+    Column(Modifier.weight(1f).clickable(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
         Image(painterResource(img), null, Modifier.size(34.dp).graphicsLayer { if (on) { scaleX = 1.1f; scaleY = 1.1f } })
-        BasicText(t, style = TextStyle(fontFamily = Hand, fontSize = 13.sp, color = if (on) C.leather else C.ink2))
+        BasicText(t, style = TextStyle(fontFamily = Hand, fontSize = 13.sp, textAlign = TextAlign.Center, color = if (on) C.leather else C.ink2))
     }
 }
 
@@ -562,7 +589,7 @@ fun FeedScene(app: App, f: Fed, close: () -> Unit) {
     LaunchedEffect(f) { delay(1400); frame = 1 }
     val fem = kind.fem
     Box(Modifier.fillMaxSize().background(Color(0xE6140E0A)).tapAway {}, contentAlignment = Alignment.Center) {
-        Column(Modifier.padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.widthIn(max = 600.dp).verticalScroll(rememberScrollState()).padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             BookArt(kind, frame, b?.cover, Modifier.size(220.dp))
             BasicText(app.shelf.name(p.book) + (if (f.woke) L(" проснулся и", " woke up and") else "") + L(if (fem) " съела страницу" else " съел страницу", " ate the page"),
                 Modifier.padding(top = 10.dp), style = TextStyle(fontFamily = Serif, fontSize = 26.sp, color = C.cream, textAlign = TextAlign.Center))

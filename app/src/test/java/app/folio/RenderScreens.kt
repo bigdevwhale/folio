@@ -74,6 +74,41 @@ class RenderScreens {
     }
 
     @Test fun shelf() = shot("1-shelf") { ShelfScreen(it); Box(Modifier.fillMaxSize()) { Dock(Screen.Shelf, it, Modifier.align(androidx.compose.ui.Alignment.BottomCenter)) } }
+
+    @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    @Test fun tabletShelf() = shot("tablet-shelf") {
+        ShelfScreen(it)
+        Box(Modifier.fillMaxSize()) { Dock(Screen.Shelf, it, Modifier.align(androidx.compose.ui.Alignment.BottomCenter)) }
+    }
+    @Config(qualifiers = "w800dp-h1280dp-port-mdpi")
+    @Test fun tabletPortrait() = shot("tablet-portrait") {
+        ShelfScreen(it)
+        Box(Modifier.fillMaxSize()) { Dock(Screen.Shelf, it, Modifier.align(androidx.compose.ui.Alignment.BottomCenter)) }
+    }
+    @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    @Test fun tabletBook() = shot("tablet-book") { a ->
+        BookScreen(a, "elder", a.shelf.pagesOf("elder").first { p -> p.music != null && p.place != null }.id)
+    }
+    @Config(qualifiers = "w960dp-h600dp-land-mdpi")
+    @Test fun tabletSmall() = shot("tablet-small") { BookScreen(it, "wander", null) }
+    @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    @Test fun tabletWriter() = shot("tablet-writer") { app ->
+        SheetHost(true, {}, writing = true) { WriteSheet(app, Draft("wander", app.shelf.chaptersOf("wander").first().id)) }
+    }
+    @Config(qualifiers = "w960dp-h600dp-land-mdpi")
+    @Test fun tabletDraw() = shot("tablet-draw") { app.folio.ui.DrawPad(File("build"), {}) {} }
+    @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    @Test fun tabletPlates() = shot("tablet-plates") { PlatesScreen(it) }
+    @Config(qualifiers = "w800dp-h1280dp-port-mdpi")
+    @Test fun tabletNote() = shot("tablet-note") { a -> BookScreen(a, "wander", a.shelf.pagesOf("wander").first().id) }
+    @Config(qualifiers = "w1024dp-h640dp-land-mdpi")
+    @Test fun tabletLedger() = shot("tablet-ledger") { LedgerScreen(it) }
+    @Config(qualifiers = "w1024dp-h640dp-land-mdpi")
+    @Test fun tabletSpells() = shot("tablet-spells") { SpellsScreen(it) }
+    @Config(qualifiers = "w840dp-h560dp-land-mdpi")
+    @Test fun tabletNarrowWriter() = shot("tablet-narrow-writer") { app ->
+        SheetHost(true, {}, writing = true) { WriteSheet(app, Draft("wander", app.shelf.chaptersOf("wander").first().id)) }
+    }
     @Test fun title() = shot("2-title") { BookScreen(it, "elder", null) }
     @Test fun page() = shot("3-page") { a -> BookScreen(a, "elder", a.shelf.pagesOf("elder").first { p -> p.music != null && p.place != null }.id) }
     @Config(qualifiers = "w393dp-h1500dp-xxhdpi") @Test fun pageTall() = shot("3b-page-tall") { a -> BookScreen(a, "elder", a.shelf.pagesOf("elder").first { p -> p.music != null && p.place != null }.id) }
