@@ -153,7 +153,7 @@ private fun TocRow(num: String, t: String, page: Int?, look: BookLook, big: Bool
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun NoteLeaf(app: App, l: Leaf.Note, look: BookLook, n: Int, arrange: ((String) -> Unit)? = null) {
+fun NoteLeaf(app: App, l: Leaf.Note, look: BookLook, n: Int, open: ((PageRow) -> Unit)? = null, arrange: ((String) -> Unit)? = null) {
     val p = l.page
     val mood = Mood.of(p.mood)
     val links = app.shelf.linksOf(p.id).mapNotNull { app.shelf.page(it) }
@@ -215,7 +215,7 @@ fun NoteLeaf(app: App, l: Leaf.Note, look: BookLook, n: Int, arrange: ((String) 
     val photoView: (@Composable (Modifier) -> Unit)? = p.photo?.let { ph -> { m: Modifier -> picture(ph)?.let { painter ->
         Column(m.rotate(if (p.id % 2 == 0L) 2f else -2.4f).shadow(6.dp).background(Color(0xFFFBF6EA)).padding(8.dp).padding(bottom = 4.dp)) {
             Image(painter, null, Modifier.width(180.dp).aspectRatio(1.15f), contentScale = ContentScale.Crop)
-            BasicText(if (Fields.PLACE in fields && p.place != null) p.title else p.place ?: p.title, Modifier.width(180.dp).padding(top = 4.dp), style = TextStyle(fontFamily = Hand, fontSize = 14.sp, color = C.ink2Fix, textAlign = TextAlign.Center))
+            BasicText(p.caption ?: if (Fields.PLACE in fields && p.place != null) p.title else p.place ?: p.title, Modifier.width(180.dp).padding(top = 4.dp), style = TextStyle(fontFamily = Hand, fontSize = 14.sp, color = C.ink2Fix, textAlign = TextAlign.Center), maxLines = 2)
         }
     } } }
     val drawingView: (@Composable (Modifier) -> Unit)? = p.drawing?.let { dr -> { m: Modifier -> picture(dr)?.let { painter ->
@@ -282,6 +282,7 @@ fun NoteLeaf(app: App, l: Leaf.Note, look: BookLook, n: Int, arrange: ((String) 
         gifView?.let { v -> Placed("gif", Modifier.padding(vertical = 12.dp).align(Alignment.CenterHorizontally), v) }
         stickerView?.let { v -> Placed("sticker", Modifier.align(Alignment.End), v) }
         p.audio?.let { a -> Voice(a, p.voiceSec) }
+        p.fileList.forEach { f -> Box(Modifier.padding(vertical = 4.dp)) { FileTag(f, look) } }
         p.linkUrl?.let { u ->
             Row(Modifier.padding(vertical = 8.dp).fillMaxWidth().border(1.dp, Color(0x667A5028), RoundedCornerShape(4.dp)).padding(8.dp)) {
                 BasicText(L("БИЛЕТ", "TICKET"), Modifier.padding(end = 8.dp), style = TextStyle(fontFamily = Plate, fontSize = 11.sp, color = look.accent))
@@ -335,7 +336,12 @@ fun NoteLeaf(app: App, l: Leaf.Note, look: BookLook, n: Int, arrange: ((String) 
             if (Fields.THREAD in fields && links.isNotEmpty()) Scrap(L("нить к", "a thread to"), 1.5f) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Image(painterResource(Art.ui[2]), null, Modifier.size(32.dp))
-                    Column { links.forEach { BasicText("«${it.title}»", style = TextStyle(fontFamily = Hand, fontSize = 14.sp, color = Color(0xFFA8322A), lineHeight = 15.sp)) } }
+                    // each end of the thread is a way to the page it is tied to
+                    Column { links.forEach { t ->
+                        BasicText("«${t.title}»", Modifier.let { m -> if (open != null) m.clickable { open(t) }.padding(vertical = 3.dp) else m },
+                            style = TextStyle(fontFamily = Hand, fontSize = 14.sp, color = Color(0xFFA8322A), lineHeight = 15.sp,
+                                textDecoration = if (open != null) androidx.compose.ui.text.style.TextDecoration.Underline else null))
+                    } }
                 }
             }
         }
@@ -589,7 +595,7 @@ fun ArrangeDialog(app: App, l: Leaf.Note, look: BookLook, n: Int, close: () -> U
             Box(Modifier.padding(top = 8.dp).fillMaxWidth().weight(1f).shadow(8.dp).clip(RoundedCornerShape(3.dp))) {
                 Image(painterResource(paperOf(app.shelf.book(l.page.book), kind)), null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
                 Veil()
-                androidx.compose.runtime.key(round) { NoteLeaf(app, l.copy(page = l.page.copy(layout = if (round > 0) null else l.page.layout)), look, n) { lay = it } }
+                androidx.compose.runtime.key(round) { NoteLeaf(app, l.copy(page = l.page.copy(layout = if (round > 0) null else l.page.layout)), look, n, arrange = { lay = it }) }
             }
             Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 BasicText(L("↺ как было", "↺ reset"), Modifier.clickable { lay = null; round++ }.padding(8.dp), style = TextStyle(fontFamily = Hand, fontSize = 17.sp, color = Color(0xFFE9DCC0)))
@@ -598,6 +604,31 @@ fun ArrangeDialog(app: App, l: Leaf.Note, look: BookLook, n: Int, close: () -> U
             }
         }
     }
+}
+
+/** A file kept with the page, as a luggage tag: its name, opened by any app that can show it. */
+@Composable
+fun FileTag(path: String, look: BookLook) {
+    val c = androidx.compose.ui.platform.LocalContext.current
+    val name = app.folio.data.Backup.fileName(path)
+    Row(Modifier.shadow(2.dp, RoundedCornerShape(topStart = 10.dp, bottomStart = 10.dp, topEnd = 3.dp, bottomEnd = 3.dp))
+        .background(Color(0xFFEFE2C2), RoundedCornerShape(topStart = 10.dp, bottomStart = 10.dp, topEnd = 3.dp, bottomEnd = 3.dp))
+        .clickable { openFile(c, path) }.padding(start = 8.dp, end = 12.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(7.dp).border(1.5.dp, Color(0xFFB08A56), CircleShape))
+        BasicText(" 📎 ", style = TextStyle(fontSize = 14.sp))
+        BasicText(name, style = TextStyle(fontFamily = look.body, fontSize = 14.sp, color = C.inkFix), maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+    }
+}
+
+/** Hands a kept file to the app that can show it; says so when none can. */
+fun openFile(c: android.content.Context, path: String) {
+    val f = java.io.File(path)
+    if (!f.exists()) { android.widget.Toast.makeText(c, L("Файла больше нет", "The file is gone"), android.widget.Toast.LENGTH_SHORT).show(); return }
+    val uri = androidx.core.content.FileProvider.getUriForFile(c, c.packageName + ".files", f)
+    val type = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(f.extension.lowercase()) ?: "*/*"
+    val view = android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(uri, type).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    runCatching { c.startActivity(android.content.Intent.createChooser(view, app.folio.data.Backup.fileName(f.path)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        .onFailure { android.widget.Toast.makeText(c, L("Нечем открыть этот файл", "No app can open this file"), android.widget.Toast.LENGTH_SHORT).show() }
 }
 
 /** One song at a time across the whole app. */

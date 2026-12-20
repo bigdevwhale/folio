@@ -97,7 +97,8 @@ class App(val lib: Library, val shelf: Shelf, val profile: Profile, private val 
         val ch = edit?.chapter ?: chapter ?: profile.lastChapter.takeIf { c -> b == profile.lastBook && shelf.chaptersOf(b).any { it.id == c } } ?: shelf.chaptersOf(b).firstOrNull()?.id ?: 0
         sheet(Sheet.Write(edit?.let {
             Draft(it.book, it.chapter, it.title, it.text, app.folio.domain.Mood.of(it.mood), it.music.orEmpty(), it.place.orEmpty(), it.peopleList, it.tagList,
-                it.photo, it.gif, it.audio, it.voiceSec, it.drawing, it.sticker, it.linkUrl, it.linkTitle, edit = it.id, extra = it.extra.orEmpty(), layout = it.layout.orEmpty(), track = it.track)
+                it.photo, it.gif, it.audio, it.voiceSec, it.drawing, it.sticker, it.linkUrl, it.linkTitle, edit = it.id, extra = it.extra.orEmpty(), layout = it.layout.orEmpty(), track = it.track,
+                caption = it.caption.orEmpty(), files = it.fileList)
         } ?: Draft(b, ch, text = text)))
     }
 }

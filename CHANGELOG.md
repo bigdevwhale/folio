@@ -6,6 +6,19 @@ line "<!-- tg", then 2-4 short lines in Russian for users (what is new, what is 
 then close it like any HTML comment. The release notes carry it, and the chat bot posts those lines.
 -->
 
+## [1.0.4] - 2026-12-20
+
+- Write your own caption under a photo. Tap the caption on the photo while writing.
+- New sentences in the title and text start with a capital letter.
+- Tap a thread under a page to turn to the page it is tied to, even in another book.
+- Attach files to a page, such as plane tickets, theatre tickets and PDFs. Tap a file on the page to open it. Files go into backups and the Markdown export.
+
+<!-- tg
+«Фолиант» 1.0.4: под фото теперь можно написать свою подпись — нажмите на неё при записи.
+Предложения начинаются с большой буквы, а нить под страницей ведёт прямо на связанную страницу.
+К странице можно приложить файлы: билеты, PDF, документы. Они открываются одним нажатием и попадают в резервную копию.
+-->
+
 ## [1.0.3] - 2026-12-19
 
 - Read and write in portrait or landscape on tablets. On wide screens, browse the contents or index beside the open page.

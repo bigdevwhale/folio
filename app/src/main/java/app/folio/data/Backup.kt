@@ -23,6 +23,9 @@ object Backup {
     private fun rel(path: String?) = path?.let { if (it.startsWith("res:") || it.startsWith("asset:")) it else "media/" + File(it).name }
     private fun abs(path: String?, media: File) = path?.let { if (it.startsWith("media/")) File(media, it.removePrefix("media/")).path else it }
 
+    /** The name a kept file was attached under: media/<8 chars>-<name>. */
+    fun fileName(path: String) = File(path).name.let { n -> if (n.length > 9 && n[8] == '-') n.substring(9) else n }
+
     /** Writes books, chapters, pages, threads, the profile and every media file into a zip. */
     suspend fun save(c: Context, lib: Library, dao: FolioDao, to: Uri, profile: Profile) {
         val o = JSONObject().put("v", 3).put("profile", profile.json())
@@ -37,6 +40,7 @@ object Backup {
                 .put("gif", rel(p.gif)).put("audio", rel(p.audio)).put("voiceSec", p.voiceSec).put("drawing", rel(p.drawing)).put("sticker", p.sticker)
                 .put("linkUrl", p.linkUrl).put("linkTitle", p.linkTitle).put("vignette", p.vignette).put("inbox", p.inbox).put("created", p.created)
                 .put("extra", p.extra).put("sealed", p.sealed).put("layout", p.layout).put("track", rel(p.track))
+                .put("caption", p.caption).put("files", p.fileList.takeIf { it.isNotEmpty() }?.let { fs -> JSONArray(fs.map { rel(it) }) })
         }))
         o.put("threads", JSONArray(dao.allThreads().map { JSONObject().put("a", it.a).put("b", it.b) }))
         c.contentResolver.openOutputStream(to)!!.use { os ->
@@ -74,7 +78,8 @@ object Backup {
             PageRow(p.getLong("id"), p.getString("book"), p.getLong("chapter"), p.getLong("day"), p.getString("title"), p.optString("text"), p.optString("mood", "muse"),
                 p.str("music"), p.str("place"), p.optString("people"), p.optString("tags"), abs(p.str("photo"), media), abs(p.str("gif"), media), abs(p.str("audio"), media),
                 p.optInt("voiceSec"), abs(p.str("drawing"), media), p.int("sticker"), p.str("linkUrl"), p.str("linkTitle"), p.optInt("vignette"), p.optBoolean("inbox"),
-                p.optLong("created"), p.str("extra"), p.lng("sealed"), p.str("layout"), abs(p.str("track"), media))
+                p.optLong("created"), p.str("extra"), p.lng("sealed"), p.str("layout"), abs(p.str("track"), media),
+                caption = p.str("caption"), files = p.optJSONArray("files")?.let { a -> (0 until a.length()).mapNotNull { abs(a.getString(it), media) } }?.joinToString("\n")?.ifEmpty { null })
         }
         val threads = o.getJSONArray("threads").let { a -> (0 until a.length()).map { a.getJSONObject(it) } }.map { ThreadRow(it.getLong("a"), it.getLong("b")) }
         dao.clearThreads(); dao.clearPages(); dao.clearChapters(); dao.clearBooks()
@@ -104,6 +109,7 @@ object Backup {
                             listOfNotNull(p.photo, p.drawing).filter { !it.startsWith("res:") }.forEach { f ->
                                 val n = File(f).name; used += f; sb.append("![](media/$n)\n\n")
                             }
+                            p.fileList.forEach { f -> used += f; sb.append("[📎 ${fileName(f)}](media/${File(f).name})\n\n") }
                             val meta = listOfNotNull(p.music?.let { "♫ $it" }, p.peopleList.takeIf { it.isNotEmpty() }?.let { L("с кем: ", "with: ") + it.joinToString() },
                                 p.tagList.takeIf { it.isNotEmpty() }?.joinToString(" ") { "#" + it.replace(' ', '_') }, p.extra)
                             if (meta.isNotEmpty()) sb.append(meta.joinToString(" · ")).append("\n\n")

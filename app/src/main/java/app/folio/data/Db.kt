@@ -79,10 +79,15 @@ data class PageRow(
     val layout: String? = null,
     /** A song file attached to the page (media/…), played from its ticket. */
     val track: String? = null,
+    /** The owner's own words under the photo; null – the title or the place stands there. */
+    val caption: String? = null,
+    /** Files kept with the page (tickets, PDFs, documents): media paths, one per line. */
+    val files: String? = null,
 ) {
     fun isSealed(day: Long = today()) = sealed != null && sealed > day
     val peopleList get() = people.lines().filter { it.isNotBlank() }
     val tagList get() = tags.lines().filter { it.isNotBlank() }
+    val fileList get() = files.orEmpty().lines().filter { it.isNotBlank() }
 }
 
 /** 2: per-book fields and the book's own field. */
@@ -111,6 +116,14 @@ val M3_4 = object : androidx.room.migration.Migration(3, 4) {
 /** 5: a song file per page. */
 val M4_5 = object : androidx.room.migration.Migration(4, 5) {
     override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) { db.execSQL("ALTER TABLE pages ADD COLUMN track TEXT") }
+}
+
+/** 6: a caption under the photo, files kept with the page. */
+val M5_6 = object : androidx.room.migration.Migration(5, 6) {
+    override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE pages ADD COLUMN caption TEXT")
+        db.execSQL("ALTER TABLE pages ADD COLUMN files TEXT")
+    }
 }
 
 /** The keepsakes a page may carry under its text. */
@@ -161,14 +174,14 @@ interface FolioDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun putThreads(t: List<ThreadRow>)
 }
 
-@Database(entities = [BookRow::class, ChapterRow::class, PageRow::class, ThreadRow::class], version = 5, exportSchema = true)
+@Database(entities = [BookRow::class, ChapterRow::class, PageRow::class, ThreadRow::class], version = 6, exportSchema = true)
 abstract class FolioDb : RoomDatabase() {
     abstract fun dao(): FolioDao
 
     companion object {
         @Volatile private var one: FolioDb? = null
         fun get(c: Context) = one ?: synchronized(this) {
-            one ?: Room.databaseBuilder(c.applicationContext, FolioDb::class.java, "folio.db").addMigrations(M1_2, M2_3, M3_4, M4_5).build().also { one = it }
+            one ?: Room.databaseBuilder(c.applicationContext, FolioDb::class.java, "folio.db").addMigrations(M1_2, M2_3, M3_4, M4_5, M5_6).build().also { one = it }
         }
         /** Tests get a fresh database for every fresh application. */
         internal fun forget() { one = null }

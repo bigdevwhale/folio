@@ -117,6 +117,15 @@ class RenderScreens {
     @Test fun ledgerPage() = shot("5-ledger-page") { a -> BookScreen(a, "ledger", a.shelf.pagesOf("ledger").first().id) }
     @Test fun write2() = shot("6b-write-full") { a -> SheetHost(true, {}) { WriteSheet(a, Draft("elder", a.shelf.chaptersOf("elder").first().id, app.folio.domain.L("Первый снег", "First snow"), app.folio.domain.L("Проснулись, а за окном всё белое. Пили какао у окна и молчали.", "We woke up and everything outside was white. We drank cocoa by the window and said nothing."), sticker = 57)) } }
     @Test fun write3() = shot("6c-write-thread") { a -> SheetHost(true, {}) { WriteSheet(a, Draft("elder", a.shelf.chaptersOf("elder").first().id, "Снова дождь", "Опять как тогда, см. [[ча", links = listOf(a.shelf.pages.first { it.title.startsWith("Тбилиси") }.id))) } }
+    @Test fun writeKeepsakes() = shot("6d-write-keepsakes") { a -> SheetHost(true, {}) { WriteSheet(a, Draft("wander", a.shelf.chaptersOf("wander").first().id, "Театр", "Вечером были на премьере.",
+        photo = "res:1", caption = "Мы у входа", files = listOf("/x/abcd1234-Билет в театр.pdf"))) } }
+    @Test fun pageKeepsakes() = shot("3d-page-keepsakes") { a ->
+        val p = a.shelf.pagesOf("elder").first { it.photo != null && a.shelf.linksOf(it.id).isNotEmpty() }.copy(caption = "Мы у входа", files = "/x/abcd1234-Билет в театр.pdf\n/x/0000ffff-Посадочный.pdf")
+        androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
+            androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(app.folio.ui.Art.paper.getValue("elder")), null, androidx.compose.ui.Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+            app.folio.ui.NoteLeaf(a, app.folio.ui.Leaf.Note(p, null, false), app.folio.ui.BookLook.of(app.folio.domain.Kind.ELDER), 3, open = {})
+        }
+    }
     @Test fun write() = shot("6-write") { a -> SheetHost(true, {}) { WriteSheet(a, Draft("elder", a.shelf.chaptersOf("elder").first().id)) } }
     @Test fun ledger() = shot("7-ledger") { LedgerScreen(it) }
     @Test fun spells() = shot("8-spells") { SpellsScreen(it) }

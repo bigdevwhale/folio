@@ -149,17 +149,20 @@ data class Draft(
     val extra: String = "",
     val layout: String = "",
     val track: String? = null,
+    val caption: String = "",
+    /** files kept with the page: media paths */
+    val files: List<String> = emptyList(),
     /** threads to draw on saving, and ones to cut (page ids) */
     val links: List<Long> = emptyList(),
     val cut: List<Long> = emptyList(),
 ) {
-    val empty get() = title.isBlank() && text.isBlank() && photo == null && gif == null && drawing == null && audio == null
+    val empty get() = title.isBlank() && text.isBlank() && photo == null && gif == null && drawing == null && audio == null && files.isEmpty()
     val hasPicture get() = photo != null || gif != null || drawing != null
 
     fun json(): String = JSONObject().put("book", book).put("chapter", chapter).put("title", title).put("text", text).put("mood", mood?.id ?: "")
         .put("music", music).put("place", place).put("people", JSONArray(people)).put("tags", JSONArray(tags)).put("photo", photo ?: "").put("gif", gif ?: "")
         .put("audio", audio ?: "").put("voiceSec", voiceSec).put("drawing", drawing ?: "").put("sticker", sticker ?: -1).put("linkUrl", linkUrl ?: "")
-        .put("linkTitle", linkTitle ?: "").put("extra", extra).put("layout", layout).put("track", track ?: "").put("links", JSONArray(links)).put("cut", JSONArray(cut)).toString()
+        .put("linkTitle", linkTitle ?: "").put("extra", extra).put("layout", layout).put("track", track ?: "").put("caption", caption).put("files", JSONArray(files)).put("links", JSONArray(links)).put("cut", JSONArray(cut)).toString()
 
     companion object {
         fun of(s: String): Draft? = runCatching {
@@ -169,6 +172,7 @@ data class Draft(
             Draft(o.getString("book"), o.getLong("chapter"), o.optString("title"), o.optString("text"), str("mood")?.let { Mood.of(it) }, o.optString("music"),
                 o.optString("place"), list("people"), list("tags"), str("photo"), str("gif"), str("audio"), o.optInt("voiceSec"), str("drawing"),
                 o.optInt("sticker", -1).takeIf { it >= 0 }, str("linkUrl"), str("linkTitle"), extra = o.optString("extra"), layout = o.optString("layout"), track = str("track"),
+                caption = o.optString("caption"), files = list("files"),
                 links = o.optJSONArray("links")?.let { a -> (0 until a.length()).map { a.getLong(it) } } ?: emptyList(),
                 cut = o.optJSONArray("cut")?.let { a -> (0 until a.length()).map { a.getLong(it) } } ?: emptyList())
         }.getOrNull()
@@ -236,6 +240,7 @@ class Library(private val c: Context) {
             mood = (d.mood ?: Mood.MUSE).id, music = d.music.ifBlank { null }, place = d.place.ifBlank { null },
             people = d.people.joinToString("\n"), tags = d.tags.joinToString("\n"), photo = d.photo, gif = d.gif, audio = d.audio, voiceSec = d.voiceSec,
             drawing = d.drawing, sticker = d.sticker, linkUrl = d.linkUrl, linkTitle = d.linkTitle, extra = d.extra.trim().ifEmpty { null }, layout = d.layout.ifEmpty { null }, track = d.track,
+            caption = d.caption.trim().ifEmpty { null }, files = d.files.joinToString("\n").ifEmpty { null },
             vignette = pickVignette(d.title + " " + d.text + " " + d.tags.joinToString(" "), s.pages.size), inbox = k == Kind.POCKET && d.book !in profile.first().keep, created = System.currentTimeMillis(),
         )
         if (d.edit != null) {
@@ -252,7 +257,7 @@ class Library(private val c: Context) {
         val why = mutableListOf<String>()
         if (d.qday) { drops += 2; why += L("вопрос дня", "question of the day") }
         if (links > 0) { drops += 2; why += L("нить", "a thread") }
-        if (d.hasPicture || d.audio != null || d.track != null || d.linkUrl != null) { drops += 1; why += L("вклейка", "a keepsake") }
+        if (d.hasPicture || d.audio != null || d.track != null || d.linkUrl != null || d.files.isNotEmpty()) { drops += 1; why += L("вклейка", "a keepsake") }
         if (d.text.contains("==")) { drops += 1; why += L("маркер", "a highlight") }
         when (k.like) {
             Like.PLACE -> if (d.place.isNotBlank()) { drops += 3; why += L("любимое – штемпель", "favourite: a postmark") }

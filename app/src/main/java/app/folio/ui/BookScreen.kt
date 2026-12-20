@@ -239,7 +239,11 @@ private fun LeafPaper(app: App, id: String, kind: Kind, look: BookLook, ls: List
         when (val l = ls[i]) {
             Leaf.Title -> TitleLeaf(app, id, kind, look)
             Leaf.Toc -> TocLeaf(app, id, ls, look, selected, jump)
-            is Leaf.Note -> NoteLeaf(app, l, look, i + 1)
+            // a thread leads to its page: turned to in this book, or the other book opened at it
+            is Leaf.Note -> NoteLeaf(app, l, look, i + 1, open = { t ->
+                val at = ls.indexOfFirst { it is Leaf.Note && it.page.id == t.id }
+                if (at >= 0) jump(at) else app.go(Screen.Book(t.book, t.id))
+            })
             Leaf.Index -> IndexLeaf(app, ls, look, jump)
         }
     }

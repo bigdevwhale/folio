@@ -96,6 +96,8 @@ import app.folio.domain.Levels
 import app.folio.domain.Mood
 import app.folio.domain.ROMAN
 import app.folio.domain.plural
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import kotlinx.coroutines.delay
 import java.io.File
 import java.util.UUID
@@ -214,6 +216,17 @@ private fun copyFile(c: Context, uri: Uri, dir: File, ext: String): String? = ru
     if (f.length() > 4_000_000) { f.delete(); null } else f.path
 }.getOrNull()
 
+const val MAX_FILE_MB = 25
+
+/** Copies a picked file into media as <8 chars>-<its own name>; null if it is too big or can't be read. */
+private fun keepFile(c: Context, uri: Uri, dir: File): String? = runCatching {
+    val name = c.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { q -> if (q.moveToFirst()) q.getString(0) else null }
+    val safe = (name ?: "file").replace(Regex("[\\\\/:*?\"<>|\\n\\r]"), "_").takeLast(80)
+    val f = File(dir, UUID.randomUUID().toString().take(8) + "-" + safe)
+    c.contentResolver.openInputStream(uri)!!.use { i -> f.outputStream().use { i.copyTo(it) } }
+    if (f.length() > MAX_FILE_MB * 1_000_000L) { f.delete(); null } else f.path
+}.getOrNull()
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun WriteSheet(app: App, start: Draft, openDrawer: String? = null, restored: Boolean = false) {
@@ -247,6 +260,15 @@ fun WriteSheet(app: App, start: Draft, openDrawer: String? = null, restored: Boo
         val f = runCatching { File(app.lib.media, "${UUID.randomUUID()}.$ext").also { out -> ctx.contentResolver.openInputStream(u)!!.use { i -> out.outputStream().use { i.copyTo(it) } } } }.getOrNull()
         if (f == null || f.length() > 40_000_000) { f?.delete(); app.toast(L("Песня не поместилась – файл больше 40 МБ", "The song is too big – over 40 MB"), null) }
         else d = d.copy(track = f.path, music = d.music.ifBlank { name?.substringBeforeLast('.').orEmpty() })
+    }
+    // a ticket, a PDF, any document: copied in under its own name, opened later from the page
+    val filePick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { us ->
+        us.forEach { u ->
+            when (val f = keepFile(ctx, u, app.lib.media)) {
+                null -> app.toast(L("Файл не поместился – больше ${MAX_FILE_MB} МБ", "The file is too big – over ${MAX_FILE_MB} MB"), null)
+                else -> d = d.copy(files = d.files + f)
+            }
+        }
     }
     val gifPick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { u -> u?.let { copyFile(ctx, it, app.lib.media, "gif") }?.let { d = d.copy(gif = it); drawer = null } }
     fun startRec() {
@@ -304,21 +326,26 @@ fun WriteSheet(app: App, start: Draft, openDrawer: String? = null, restored: Boo
         Column(Modifier.padding(start = 30.dp, end = 26.dp, top = 24.dp, bottom = 20.dp)) {
             Box {
                 if (d.title.isEmpty()) BasicText(L("Заголовок", "Title"), style = TextStyle(fontFamily = look.title, fontSize = 22.sp, color = C.ink2.copy(alpha = .6f)))
-                BasicTextField(d.title, { d = d.copy(title = it) }, Modifier.fillMaxWidth().padding(end = if (d.sticker != null) 50.dp else 0.dp), textStyle = TextStyle(fontFamily = look.title, fontSize = 22.sp, color = C.ink), cursorBrush = SolidColor(C.leather))
+                BasicTextField(d.title, { d = d.copy(title = it) }, Modifier.fillMaxWidth().padding(end = if (d.sticker != null) 50.dp else 0.dp), textStyle = TextStyle(fontFamily = look.title, fontSize = 22.sp, color = C.ink), cursorBrush = SolidColor(C.leather), keyboardOptions = Sentences)
             }
             // a pencil rule between the title and the text
             Box(Modifier.padding(top = 8.dp, bottom = 10.dp).fillMaxWidth(.5f).height(1.dp).background(Color(0x337A5028)))
             Box {
                 if (d.text.isEmpty()) BasicText(kind.question, style = TextStyle(fontFamily = look.body, fontSize = 16.sp, color = C.ink2.copy(alpha = .6f)))
                 BasicTextField(d.text, { d = d.copy(text = it) }, Modifier.fillMaxWidth().heightIn(min = if (LocalSplitWriter.current) 240.dp else 140.dp), textStyle = TextStyle(fontFamily = look.body, fontSize = 17.sp, color = C.ink, lineHeight = 24.sp), cursorBrush = SolidColor(C.leather),
-                    visualTransformation = MarkerLive)
+                    visualTransformation = MarkerLive, keyboardOptions = Sentences)
             }
             // what is glued in, shown as it will sit on the page; ✕ takes it off
             d.photo?.let { ph -> picture(ph)?.let { painter ->
                 Box(Modifier.padding(top = 10.dp).align(Alignment.CenterHorizontally)) {
                     Column(Modifier.padding(6.dp).rotate(-2f).shadow(4.dp).background(Color(0xFFFBF6EA)).padding(6.dp).padding(bottom = 3.dp)) {
                         Image(painter, null, Modifier.width(150.dp).aspectRatio(1.15f), contentScale = ContentScale.Crop)
-                        BasicText(d.place.ifBlank { d.title.ifBlank { L("подпись под фото", "caption") } }, Modifier.width(150.dp).padding(top = 3.dp), style = TextStyle(fontFamily = Hand, fontSize = 12.sp, color = C.ink2, textAlign = TextAlign.Center), maxLines = 1)
+                        Box(Modifier.width(150.dp).padding(top = 3.dp)) {
+                            val cap = TextStyle(fontFamily = Hand, fontSize = 13.sp, color = C.ink2, textAlign = TextAlign.Center)
+                            if (d.caption.isEmpty()) BasicText(L("✎ подпись под фото", "✎ caption"), Modifier.fillMaxWidth(), style = cap.copy(color = C.ink2.copy(alpha = .55f)))
+                            BasicTextField(d.caption, { d = d.copy(caption = it.replace("\n", " ").take(80)) }, Modifier.fillMaxWidth(), textStyle = cap, cursorBrush = SolidColor(C.leather),
+                                keyboardOptions = Sentences, maxLines = 2)
+                        }
                     }
                     Box(Modifier.align(Alignment.TopEnd)) { Off { d = d.copy(photo = null) } }
                 }
@@ -341,6 +368,11 @@ fun WriteSheet(app: App, start: Draft, openDrawer: String? = null, restored: Boo
                 Off { d = d.copy(audio = null, voiceSec = 0) }
             }
             d.track?.let { t -> Box(Modifier.padding(top = 8.dp)) { MusicTicket(d.music.ifBlank { File(t).nameWithoutExtension }, t, look) } }
+            d.files.forEach { f -> Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f, fill = false)) { FileTag(f, look) }
+                Spacer(Modifier.width(6.dp))
+                Off { d = d.copy(files = d.files - f) }
+            } }
             if (rec != null) BasicText(L("● идёт запись… нажмите «стоп»", "● recording… tap «stop»"), Modifier.padding(top = 8.dp), style = TextStyle(fontFamily = Hand, fontSize = 15.sp, color = Color(0xFFB5403A)))
             ThreadHints(app, d.text, d.edit) { d = d.copy(text = it) }
             // threads picked from the list: the ones there already, plus new, minus cut
@@ -373,7 +405,8 @@ fun WriteSheet(app: App, start: Draft, openDrawer: String? = null, restored: Boo
         val row = PageRow(id = -1, book = d.book, chapter = d.chapter, day = today(), title = d.title.ifBlank { L("Без названия", "Untitled") }, text = d.text,
             mood = (d.mood ?: Mood.MUSE).id, music = d.music.ifBlank { null }, place = d.place.ifBlank { null }, people = d.people.joinToString("\n"), tags = d.tags.joinToString("\n"),
             photo = d.photo, gif = d.gif, audio = d.audio, voiceSec = d.voiceSec, drawing = d.drawing, sticker = d.sticker, linkUrl = d.linkUrl, linkTitle = d.linkTitle,
-            vignette = pickVignette(d.title + " " + d.text + " " + d.tags.joinToString(" "), app.shelf.pages.size), extra = d.extra.ifBlank { null }, layout = d.layout.ifBlank { null }, track = d.track)
+            vignette = pickVignette(d.title + " " + d.text + " " + d.tags.joinToString(" "), app.shelf.pages.size), extra = d.extra.ifBlank { null }, layout = d.layout.ifBlank { null }, track = d.track,
+            caption = d.caption.trim().ifEmpty { null }, files = d.files.joinToString("\n").ifEmpty { null })
         ArrangeDialog(app, Leaf.Note(row, app.shelf.chaptersOf(d.book).firstOrNull { it.id == d.chapter }, false), look, app.shelf.pagesOf(d.book).size + 1,
             { preview = false }) { lay -> d = d.copy(layout = lay.orEmpty()); preview = false }
     }
@@ -390,6 +423,11 @@ fun WriteSheet(app: App, start: Draft, openDrawer: String? = null, restored: Boo
         }
         Tool(Art.ui[9], L("гифка", "gif"), d.gif != null) { drawer = if (drawer == "gif") null else "gif" }
         Tool(Art.tool[6], L("наклейка", "sticker"), d.sticker != null) { drawer = if (drawer == "sticker") null else "sticker" }
+    }
+    Row(Modifier.fillMaxWidth().clickable { filePick.launch(arrayOf("*/*")) }.padding(top = 10.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        BasicText("📎", style = TextStyle(fontSize = 18.sp))
+        BasicText(L(" приложить файл – билет, PDF, документ", " attach a file – a ticket, PDF, document"),
+            style = TextStyle(fontFamily = Hand, fontSize = 15.sp, color = C.leather, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline))
     }
     when (drawer) {
         "photo" -> Drawer {
@@ -515,12 +553,12 @@ fun WriteSheet(app: App, start: Draft, openDrawer: String? = null, restored: Boo
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 30.dp, end = 26.dp, top = 24.dp, bottom = 16.dp)) {
                     Box {
                         if (d.title.isEmpty()) BasicText(L("Заголовок", "Title"), style = TextStyle(fontFamily = look.title, fontSize = 24.sp, color = C.ink2.copy(alpha = .6f)))
-                        BasicTextField(d.title, { d = d.copy(title = it) }, Modifier.fillMaxWidth(), textStyle = TextStyle(fontFamily = look.title, fontSize = 24.sp, color = C.ink), cursorBrush = SolidColor(C.leather))
+                        BasicTextField(d.title, { d = d.copy(title = it) }, Modifier.fillMaxWidth(), textStyle = TextStyle(fontFamily = look.title, fontSize = 24.sp, color = C.ink), cursorBrush = SolidColor(C.leather), keyboardOptions = Sentences)
                     }
                     Box(Modifier.padding(top = 8.dp)) {
                         if (d.text.isEmpty()) BasicText(kind.question, style = TextStyle(fontFamily = look.body, fontSize = 18.sp, color = C.ink2.copy(alpha = .6f)))
                         BasicTextField(d.text, { d = d.copy(text = it) }, Modifier.fillMaxWidth().heightIn(min = 300.dp), textStyle = TextStyle(fontFamily = look.body, fontSize = 18.sp, color = C.ink, lineHeight = 26.sp),
-                            cursorBrush = SolidColor(C.leather), visualTransformation = MarkerLive)
+                            cursorBrush = SolidColor(C.leather), visualTransformation = MarkerLive, keyboardOptions = Sentences)
                     }
                 }
             }
@@ -533,6 +571,9 @@ fun WriteSheet(app: App, start: Draft, openDrawer: String? = null, restored: Boo
     }
 }
 
+
+/** Page text: each sentence starts with a capital letter, as in a handwritten diary. */
+private val Sentences = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
 
 /** Shows ==marked== words highlighted and [[links]] in red while typing; the text itself is untouched. */
 private val MarkerLive = androidx.compose.ui.text.input.VisualTransformation { t ->
