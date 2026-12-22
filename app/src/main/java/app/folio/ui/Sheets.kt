@@ -81,6 +81,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -177,15 +179,36 @@ fun FieldLabel(t: String, extra: String? = null) {
 }
 
 @Composable
-fun Line(value: String, hint: String, icon: Int?, onChange: (String) -> Unit, size: Int = 18) {
+fun Line(value: String, hint: String, icon: Int?, onChange: (String) -> Unit, size: Int = 18) = LineRow(value.isEmpty(), hint, icon, size) { style ->
+    BasicTextField(value, onChange, Modifier.fillMaxWidth(), textStyle = style, cursorBrush = SolidColor(C.leather), singleLine = true)
+}
+
+/** A ruled line with an icon and a hint; [field] is what one writes in. */
+@Composable
+private fun LineRow(empty: Boolean, hint: String, icon: Int?, size: Int, field: @Composable (TextStyle) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         icon?.let { Image(painterResource(it), null, Modifier.size(26.dp).padding(end = 6.dp)) }
         Box(Modifier.weight(1f)) {
-            if (value.isEmpty()) BasicText(hint, style = TextStyle(fontFamily = Serif, fontSize = size.sp, color = C.ink2.copy(alpha = .55f)))
-            BasicTextField(value, onChange, Modifier.fillMaxWidth(), textStyle = TextStyle(fontFamily = Serif, fontSize = size.sp, color = C.ink), cursorBrush = SolidColor(C.leather), singleLine = true)
+            if (empty) BasicText(hint, style = TextStyle(fontFamily = Serif, fontSize = size.sp, color = C.ink2.copy(alpha = .55f)))
+            field(TextStyle(fontFamily = Serif, fontSize = size.sp, color = C.ink))
         }
     }
     Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x737A5028)))
+}
+
+/** What is typed as index words, split at the commas. */
+fun tagsOf(typed: String): List<String> = typed.split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+
+/** The field keeps the text as typed: put together again from the words, it would lose the comma just typed. */
+@Composable
+fun TagsLine(tags: List<String>, onChange: (List<String>) -> Unit) {
+    fun atEnd(words: List<String>) = words.joinToString(", ").let { TextFieldValue(it, TextRange(it.length)) }
+    var typed by remember { mutableStateOf(atEnd(tags)) }
+    // the words were changed from outside (a suggestion tapped, the draft thrown away): the pen goes to the end
+    val shown = if (tagsOf(typed.text) == tags.distinct()) typed else atEnd(tags)
+    LineRow(shown.text.isEmpty(), L("через запятую", "comma separated"), Art.tool[10], 18) { style ->
+        BasicTextField(shown, { typed = it; onChange(tagsOf(it.text)) }, Modifier.fillMaxWidth(), textStyle = style, cursorBrush = SolidColor(C.leather), singleLine = true)
+    }
 }
 
 @Composable
@@ -526,7 +549,7 @@ fun WriteSheet(app: App, start: Draft, openDrawer: String? = null, restored: Boo
         }
         if (Fields.TAGS in fields) {
         FieldLabel(L("Слова для указателя", "Index words"))
-        Line(d.tags.joinToString(", "), L("через запятую", "comma separated"), Art.tool[10], { v -> d = d.copy(tags = v.split(',').map { it.trim() }.filter { it.isNotEmpty() } + if (v.endsWith(", ")) emptyList() else emptyList()) })
+        TagsLine(d.tags) { d = d.copy(tags = it) }
         val sugg = app.shelf.learned.entries.sortedByDescending { it.value }.map { it.key }.filter { it !in d.tags }.take(12)
         FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) { sugg.forEach { t -> Chip(t, false) { d = d.copy(tags = d.tags + t) } } }
         }

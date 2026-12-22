@@ -6,6 +6,16 @@ line "<!-- tg", then 2-4 short lines in Russian for users (what is new, what is 
 then close it like any HTML comment. The release notes carry it, and the chat bot posts those lines.
 -->
 
+## [1.0.5] - 2026-12-22
+
+### Fixed
+- **Several index words again (#6).** The field swallowed the comma as soon as it was typed, so the words ran together. After tapping a suggested word the cursor now stands at the end, ready for the next one.
+
+<!-- tg
+В «Словах для указателя» снова ставится запятая: можно перечислить сколько угодно слов.
+После нажатия на подсказанное слово курсор встаёт в конец строки, и можно сразу писать дальше.
+-->
+
 ## [1.0.4] - 2026-12-20
 
 - Write your own caption under a photo. Tap the caption on the photo while writing.
