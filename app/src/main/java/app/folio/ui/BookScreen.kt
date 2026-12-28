@@ -59,6 +59,7 @@ import app.folio.data.PageRow
 import app.folio.domain.Kind
 import app.folio.domain.L
 import app.folio.domain.Levels
+import app.folio.domain.Part
 import app.folio.domain.plural
 import kotlinx.coroutines.launch
 import kotlin.math.absoluteValue
@@ -70,6 +71,9 @@ sealed class Leaf {
     data class Note(val page: PageRow, val chapter: ChapterRow?, val first: Boolean) : Leaf()
     data object Index : Leaf()
 }
+
+/** A page of the pager: a leaf, and for a long entry read sideways – which of its pages. */
+data class Slot(val leaf: Int, val part: Int, val key: String)
 
 fun leaves(app: App, id: String): List<Leaf> {
     val chapters = app.shelf.chaptersOf(id)
@@ -100,10 +104,18 @@ private fun Reader(app: App, id: String, openPage: Long?, wide: Boolean) {
     // History and bookmarks always use the printed page number. Only the pager skips the side panel.
     var position by remember(id) { mutableIntStateOf(start) }
     var showIndex by remember(id) { mutableStateOf(start == ls.lastIndex) }
-    val pages = remember(wide, ls.size) {
-        if (wide) ls.indices.filter { ls[it] != Leaf.Toc && ls[it] != Leaf.Index } else ls.indices.toList()
+    // long entries lie on several pages, unless the book is set to scroll; the pages are cut once an entry has been laid out
+    val sideways = id !in app.profile.scroll
+    val cuts = remember(id, wide, sideways) { androidx.compose.runtime.mutableStateMapOf<Long, List<Part>>() }
+    val pages = buildList {
+        ls.forEachIndexed { i, l -> when {
+            wide && (l == Leaf.Toc || l == Leaf.Index) -> {}
+            l is Leaf.Note -> repeat(cuts[l.page.id]?.size?.takeIf { sideways && !l.page.isSealed() } ?: 1) { add(Slot(i, it, "${l.page.id}:$it")) }
+            else -> add(Slot(i, 0, "leaf$i".takeIf { l != Leaf.Index } ?: "index"))
+        } }
     }
-    fun slot(i: Int) = pages.indexOf(i).takeIf { it >= 0 } ?: if (i <= 1) 0 else pages.lastIndex
+    val slots by androidx.compose.runtime.rememberUpdatedState(pages)
+    fun slot(i: Int) = slots.indexOfFirst { it.leaf == i }.takeIf { it >= 0 } ?: if (i <= 1) 0 else slots.lastIndex
     val pager = key(wide) { rememberPagerState(initialPage = slot(position)) { pages.size } }
     val scope = rememberCoroutineScope()
     var menu by remember { mutableStateOf(false) }
@@ -111,27 +123,34 @@ private fun Reader(app: App, id: String, openPage: Long?, wide: Boolean) {
     val read = remember { androidx.compose.runtime.mutableStateListOf<Int>() }
     var returning by remember { mutableStateOf(false) }
     LaunchedEffect(wide, pager.settledPage) {
-        val now = pages.getOrNull(pager.settledPage) ?: return@LaunchedEffect
+        val now = pages.getOrNull(pager.settledPage)?.leaf ?: return@LaunchedEffect
         if (now != position) {
-            if (!returning && position in pages) { read.add(position); if (read.size > 50) read.removeAt(0) }
+            if (!returning && pages.any { it.leaf == position }) { read.add(position); if (read.size > 50) read.removeAt(0) }
             position = now
         }
         if (now != b.last) app.run { saveBook(b.copy(last = now)) }
         returning = false
         if (!wide && (now == 1 || now == ls.lastIndex)) showIndex = now == ls.lastIndex
     }
+    val turn = androidx.compose.animation.core.tween<Float>(650, easing = androidx.compose.animation.core.FastOutSlowInEasing)
     val jump: (Int) -> Unit = { i ->
         if (wide && (i == 1 || i == ls.lastIndex)) showIndex = i == ls.lastIndex
-        else scope.launch { pager.animateScrollToPage(slot(i), animationSpec = androidx.compose.animation.core.tween(650, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
+        else scope.launch {
+            pager.animateScrollToPage(slot(i), animationSpec = turn)
+            // entries leafed through on the way may have grown pages of their own, and the target moved on
+            if (pager.currentPage != slot(i)) pager.scrollToPage(slot(i))
+        }
     }
-    val previous = read.indexOfLast { it in pages && it != position }
+    fun leaf(by: Int) { (pager.currentPage + by).takeIf { it in slots.indices }?.let { scope.launch { pager.animateScrollToPage(it, animationSpec = turn) } } }
+    val previous = read.indexOfLast { r -> r != position && pages.any { it.leaf == r } }
     androidx.activity.compose.BackHandler(previous >= 0 && !app.covered) {
         val to = read[previous]
         read.removeRange(previous, read.size)
         returning = true
         jump(to)
     }
-    val current = pages.getOrNull(pager.currentPage) ?: pages.last()
+    val here = pages.getOrNull(pager.currentPage) ?: pages.last()
+    val current = here.leaf
     val curNote = ls[current] as? Leaf.Note
 
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF3B2618), Color(0xFF24170F)))), contentAlignment = Alignment.Center) {
@@ -143,16 +162,16 @@ private fun Reader(app: App, id: String, openPage: Long?, wide: Boolean) {
                         LeafPaper(app, id, kind, look, ls, if (showIndex) ls.lastIndex else 1, jump, current)
                     }
                 }
-                Pages(app, id, pager, ls, pages, kind, look, jump)
+                Pages(app, id, pager, ls, pages, kind, look, cuts.takeIf { sideways }, jump)
             }
             Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                RoundBtn("‹") { pages.getOrNull(pager.currentPage - 1)?.let(jump) }
+                RoundBtn("‹") { leaf(-1) }
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    val tag = when (ls[current]) { Leaf.Title -> L("титул", "title"); Leaf.Toc -> L("оглавление", "contents"); Leaf.Index -> L("указатель", "index"); else -> "— ${current + 1} —" }
+                    val tag = when (ls[current]) { Leaf.Title -> L("титул", "title"); Leaf.Toc -> L("оглавление", "contents"); Leaf.Index -> L("указатель", "index"); else -> pages.count { it.leaf == current }.let { of -> if (of > 1) "${current + 1} · ${L("${here.part + 1} из $of", "${here.part + 1} of $of")}" else "— ${current + 1} —" } }
                     BasicText(tag, Modifier.background(Brush.verticalGradient(listOf(Color(0xFFD9B86C), Color(0xFFA07A32))), RoundedCornerShape(4.dp)).padding(horizontal = 18.dp, vertical = 4.dp),
                         style = TextStyle(fontFamily = Plate, fontSize = 14.sp, color = Color(0xFF3A2A20), letterSpacing = 1.sp))
                 }
-                RoundBtn("›") { pages.getOrNull(pager.currentPage + 1)?.let(jump) }
+                RoundBtn("›") { leaf(1) }
                 Image(painterResource(Art.tool[0]), L("Новая страница", "New page"), Modifier.padding(start = 10.dp).size(46.dp).clickable {
                     app.write(book = id, chapter = curNote?.page?.chapter ?: app.shelf.chaptersOf(id).lastOrNull()?.id)
                 })
@@ -204,9 +223,9 @@ private fun BarBtn(glyph: String, label: String, onClick: () -> Unit) {
 
 /** The pages turn around the spine: the leaving page swings away on the left edge like paper. */
 @Composable
-private fun Pages(app: App, id: String, pager: PagerState, ls: List<Leaf>, pages: List<Int>, kind: Kind, look: BookLook, jump: (Int) -> Unit) {
+private fun Pages(app: App, id: String, pager: PagerState, ls: List<Leaf>, pages: List<Slot>, kind: Kind, look: BookLook, cuts: MutableMap<Long, List<Part>>?, jump: (Int) -> Unit) {
     val fling = androidx.compose.foundation.pager.PagerDefaults.flingBehavior(pager, snapAnimationSpec = androidx.compose.animation.core.tween(620, easing = androidx.compose.animation.core.FastOutSlowInEasing))
-    HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1, flingBehavior = fling) { i ->
+    HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1, flingBehavior = fling, key = { pages.getOrNull(it)?.key ?: it }) { i ->
         val off = (pager.currentPage - i) + pager.currentPageOffsetFraction
         Box(Modifier.fillMaxSize().zIndex(off.coerceIn(-1f, 1f)).graphicsLayer {
             // every page stays where it lies; the top one curls away. A page turned all the way goes back to its own slot,
@@ -222,13 +241,13 @@ private fun Pages(app: App, id: String, pager: PagerState, ls: List<Leaf>, pages
                 }
             }
             .clip(RoundedCornerShape(topStart = 2.dp, bottomStart = 2.dp, topEnd = 6.dp, bottomEnd = 6.dp))) {
-            LeafPaper(app, id, kind, look, ls, pages[i], jump)
+            pages.getOrNull(i)?.let { LeafPaper(app, id, kind, look, ls, it.leaf, jump, part = it.part, cuts = cuts) }
         }
     }
 }
 
 @Composable
-private fun LeafPaper(app: App, id: String, kind: Kind, look: BookLook, ls: List<Leaf>, i: Int, jump: (Int) -> Unit, selected: Int? = null) {
+private fun LeafPaper(app: App, id: String, kind: Kind, look: BookLook, ls: List<Leaf>, i: Int, jump: (Int) -> Unit, selected: Int? = null, part: Int = 0, cuts: MutableMap<Long, List<Part>>? = null) {
     Box(Modifier.fillMaxSize()) {
         Image(painterResource(paperOf(app.shelf.book(id), kind)), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
         Veil()
@@ -243,7 +262,7 @@ private fun LeafPaper(app: App, id: String, kind: Kind, look: BookLook, ls: List
             is Leaf.Note -> NoteLeaf(app, l, look, i + 1, open = { t ->
                 val at = ls.indexOfFirst { it is Leaf.Note && it.page.id == t.id }
                 if (at >= 0) jump(at) else app.go(Screen.Book(t.book, t.id))
-            })
+            }, part = part, cuts = cuts?.get(l.page.id), onCuts = cuts?.let { all -> { c -> if (all[l.page.id] != c) all[l.page.id] = c } })
             Leaf.Index -> IndexLeaf(app, ls, look, jump)
         }
     }

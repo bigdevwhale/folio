@@ -28,7 +28,7 @@ object Backup {
 
     /** Writes books, chapters, pages, threads, the profile and every media file into a zip. */
     suspend fun save(c: Context, lib: Library, dao: FolioDao, to: Uri, profile: Profile) {
-        val o = JSONObject().put("v", 3).put("profile", profile.json())
+        val o = JSONObject().put("v", 4).put("profile", profile.json())
         o.put("books", JSONArray(dao.allBooks().map { b ->
             JSONObject().put("id", b.id).put("kind", b.kind).put("name", b.name).put("ord", b.ord).put("fed", b.fed).put("bound", b.bound)
                 .put("cover", b.cover).put("last", b.last).put("fields", b.fields).put("extra", b.extra).put("font", b.font).put("paper", b.paper)
@@ -41,6 +41,7 @@ object Backup {
                 .put("linkUrl", p.linkUrl).put("linkTitle", p.linkTitle).put("vignette", p.vignette).put("inbox", p.inbox).put("created", p.created)
                 .put("extra", p.extra).put("sealed", p.sealed).put("layout", p.layout).put("track", rel(p.track))
                 .put("caption", p.caption).put("files", p.fileList.takeIf { it.isNotEmpty() }?.let { fs -> JSONArray(fs.map { rel(it) }) })
+                .put("more", Shot.parse(p.more).takeIf { it.isNotEmpty() }?.let { l -> Shot.array(l.map { it.copy(path = rel(it.path)!!) }) }).put("lat", p.lat).put("lon", p.lon)
         }))
         o.put("threads", JSONArray(dao.allThreads().map { JSONObject().put("a", it.a).put("b", it.b) }))
         c.contentResolver.openOutputStream(to)!!.use { os ->
@@ -79,7 +80,9 @@ object Backup {
                 p.str("music"), p.str("place"), p.optString("people"), p.optString("tags"), abs(p.str("photo"), media), abs(p.str("gif"), media), abs(p.str("audio"), media),
                 p.optInt("voiceSec"), abs(p.str("drawing"), media), p.int("sticker"), p.str("linkUrl"), p.str("linkTitle"), p.optInt("vignette"), p.optBoolean("inbox"),
                 p.optLong("created"), p.str("extra"), p.lng("sealed"), p.str("layout"), abs(p.str("track"), media),
-                caption = p.str("caption"), files = p.optJSONArray("files")?.let { a -> (0 until a.length()).mapNotNull { abs(a.getString(it), media) } }?.joinToString("\n")?.ifEmpty { null })
+                caption = p.str("caption"), files = p.optJSONArray("files")?.let { a -> (0 until a.length()).mapNotNull { abs(a.getString(it), media) } }?.joinToString("\n")?.ifEmpty { null },
+                more = p.optJSONArray("more")?.let { a -> Shot.json(Shot.array(a).map { it.copy(path = abs(it.path, media)!!) }) },
+                lat = p.optDouble("lat").takeIf { !it.isNaN() }, lon = p.optDouble("lon").takeIf { !it.isNaN() })
         }
         val threads = o.getJSONArray("threads").let { a -> (0 until a.length()).map { a.getJSONObject(it) } }.map { ThreadRow(it.getLong("a"), it.getLong("b")) }
         dao.clearThreads(); dao.clearPages(); dao.clearChapters(); dao.clearBooks()
@@ -104,14 +107,15 @@ object Backup {
                         ps.forEach { p ->
                             sb.append("### ${p.title}\n\n_${LocalDate.ofEpochDay(p.day)}").append(p.place?.let { " · $it" } ?: "")
                                 .append(" · ${Mood.of(p.mood).title}_\n\n")
-                            sb.append(p.text.replace(Regex("==(.+?)=="), "**$1**")).append("\n\n")
+                            sb.append(app.folio.domain.Marks.markdown(p.text)).append("\n\n")
                             p.track?.let { f -> used += f; sb.append("[♫ ${p.music ?: File(f).name}](media/${File(f).name})\n\n") }
-                            listOfNotNull(p.photo, p.drawing).filter { !it.startsWith("res:") }.forEach { f ->
-                                val n = File(f).name; used += f; sb.append("![](media/$n)\n\n")
+                            (p.shots + listOfNotNull(p.drawing?.let { Shot(it) })).filter { !it.path.startsWith("res:") }.forEach { (f, words) ->
+                                val n = File(f).name; used += f; sb.append("![${words.replace("]", ")")}](media/$n)\n\n")
                             }
                             p.fileList.forEach { f -> used += f; sb.append("[📎 ${fileName(f)}](media/${File(f).name})\n\n") }
                             val meta = listOfNotNull(p.music?.let { "♫ $it" }, p.peopleList.takeIf { it.isNotEmpty() }?.let { L("с кем: ", "with: ") + it.joinToString() },
-                                p.tagList.takeIf { it.isNotEmpty() }?.joinToString(" ") { "#" + it.replace(' ', '_') }, p.extra)
+                                p.tagList.takeIf { it.isNotEmpty() }?.joinToString(" ") { "#" + it.replace(' ', '_') }, p.extra,
+                                if (p.hasPoint) "geo:%.5f,%.5f".format(java.util.Locale.US, p.lat, p.lon) else null)
                             if (meta.isNotEmpty()) sb.append(meta.joinToString(" · ")).append("\n\n")
                             sb.append("---\n\n")
                         }

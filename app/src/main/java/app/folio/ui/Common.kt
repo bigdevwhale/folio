@@ -34,12 +34,7 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -151,19 +146,6 @@ fun Gif(path: String, modifier: Modifier = Modifier) {
         val src = if (path.startsWith("asset:")) ImageDecoder.createSource(ctx.assets, path.removePrefix("asset:")) else ImageDecoder.createSource(File(path))
         runCatching { val d = ImageDecoder.decodeDrawable(src); v.setImageDrawable(d); (d as? AnimatedImageDrawable)?.start() }
     })
-}
-
-/** Page text: ==marker== becomes a highlight, [[Title]] a thread to another page. */
-fun markup(text: String, link: Color, mark: Color = C.mark): AnnotatedString = buildAnnotatedString {
-    var i = 0
-    val re = Regex("==(.+?)==|\\[\\[(.+?)]]", RegexOption.DOT_MATCHES_ALL)
-    re.findAll(text).forEach { m ->
-        append(text.substring(i, m.range.first))
-        if (m.groupValues[1].isNotEmpty()) withStyle(SpanStyle(background = mark)) { append(m.groupValues[1]) }
-        else withStyle(SpanStyle(color = link, textDecoration = TextDecoration.Underline)) { append(m.groupValues[2]) }
-        i = m.range.last + 1
-    }
-    append(text.substring(i))
 }
 
 /** A mood ink as a pill: a small bottle and the word, filled with the ink's colour when chosen. */

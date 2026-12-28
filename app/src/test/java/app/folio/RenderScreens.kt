@@ -173,4 +173,20 @@ class RenderScreens {
     }
     @Test fun fields() = shot("15-fields") { a -> SheetHost(true, {}) { app.folio.ui.FieldsSheet(a, "elder") } }
     @Test fun feed() = shot("12-feed") { a -> FeedScene(a, Fed(a.shelf.pagesOf("dream").first().id, 6, listOf(app.folio.domain.L("вклейка", "a keepsake"), app.folio.domain.L("любимое – настроение", "favourite: a mood")), false, app.folio.domain.Levels.title(1), listOf(app.folio.domain.L("снег", "snow")), 0)) {} }
+    private fun long(a: App) = a.shelf.pages.first { it.shots.size == 3 }
+    @Composable private fun Sheeted(a: App, p: app.folio.data.PageRow, part: Int, tall: Boolean = false) {
+        val cuts = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<List<app.folio.domain.Part>?>(null) }
+        Box(Modifier.fillMaxSize()) {
+            androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(app.folio.ui.Art.paper.getValue("wander")), null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.FillBounds)
+            app.folio.ui.NoteLeaf(a, app.folio.ui.Leaf.Note(p, a.shelf.chaptersOf(p.book)[1], true), app.folio.ui.BookLook.of(app.folio.domain.Kind.WANDER), 5, {}, part = part, cuts = cuts.value, onCuts = { cuts.value = it })
+        }
+    }
+    @Test fun long1() = shot("30-long-1") { a -> Sheeted(a, long(a), 0) }
+    @Test fun long2() = shot("30-long-2") { a -> Sheeted(a, long(a), 1) }
+    @Test fun long3() = shot("30-long-3") { a -> Sheeted(a, long(a), 2) }
+    @Test fun longBook() = shot("31-long-book") { a -> BookScreen(a, "wander", long(a).id) }
+    @Test fun toc() = shot("32-toc") { a -> val b = a.shelf.book("wander")!!; androidx.compose.runtime.LaunchedEffect(Unit) { a.lib.saveBook(b.copy(last = 1)) }; Box(Modifier.fillMaxSize().background(C.paper)) { app.folio.ui.TocLeaf(a, "wander", app.folio.ui.leaves(a, "wander"), app.folio.ui.BookLook.of(app.folio.domain.Kind.WANDER)) {} } }
+    @Test fun pens() = shot("33-pens") { a -> val p = long(a); SheetHost(true, {}, writing = true) { WriteSheet(a, Draft("wander", p.chapter, p.title, "Наверху камни стоят на трёх камушках. ==Тишина там другая – плотная.== <m3>Вода чёрная</m3>, <u>как чай</u>, и <s>холодная</s> <m1>тёплая</m1>.", lat = 1.0, lon = 1.0).withShots(p.shots)) } }
+    @Test fun map() = shot("34-map") { a -> app.folio.ui.MapScreen(a, null, null) }
+    @Test fun spellsMap() = shot("35-index") { a -> Box(Modifier.fillMaxSize().background(C.paper)) { app.folio.ui.IndexLeaf(a, app.folio.ui.leaves(a, "wander"), app.folio.ui.BookLook.of(app.folio.domain.Kind.WANDER)) {} } }
 }

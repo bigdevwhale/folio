@@ -67,6 +67,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import app.folio.data.PageRow
+import app.folio.data.Shot
+import app.folio.domain.Part
+import app.folio.domain.cutPages
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import app.folio.domain.Kind
 import app.folio.domain.L
 import app.folio.domain.Lang
@@ -129,9 +135,9 @@ fun TocLeaf(app: App, book: String, ls: List<Leaf>, look: BookLook, selected: In
             TocRow(ROMAN.getOrNull(index) ?: (index + 1).toString(), chapter.title, first?.plus(1), look, big = true) {
                 if (first == null) app.write(book, chapter.id, useChapterForDraft = true) else jump(first)
             }
-            entries.forEach { (i, l) -> TocRow("", l.page.title, i + 1, look, big = false, active = i == selected) { jump(i) } }
+            entries.forEach { (i, l) -> TocRow("", l.page.title, i + 1, look, big = false, active = i == selected, sealed = l.page.isSealed()) { jump(i) } }
         }
-        notes[null]?.forEach { (i, l) -> TocRow("", l.page.title, i + 1, look, big = false) { jump(i) } }
+        notes[null]?.forEach { (i, l) -> TocRow("", l.page.title, i + 1, look, big = false, sealed = l.page.isSealed()) { jump(i) } }
         TocRow("❦", L("Указатель", "Index"), ls.size, look, big = true) { jump(ls.lastIndex) }
         if (ls.none { it is Leaf.Note }) BasicText(L("Нажмите на главу, чтобы написать первую страницу.", "Tap a chapter to write its first page."),
             Modifier.padding(top = 18.dp), style = hand)
@@ -139,11 +145,12 @@ fun TocLeaf(app: App, book: String, ls: List<Leaf>, look: BookLook, selected: In
 }
 
 @Composable
-private fun TocRow(num: String, t: String, page: Int?, look: BookLook, big: Boolean, active: Boolean = false, onClick: () -> Unit) {
+private fun TocRow(num: String, t: String, page: Int?, look: BookLook, big: Boolean, active: Boolean = false, sealed: Boolean = false, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().background(if (active) C.mark else Color.Transparent, RoundedCornerShape(4.dp))
         .clickable(onClick = onClick).padding(vertical = if (big) 6.dp else 4.dp, horizontal = if (big) 0.dp else 18.dp), verticalAlignment = Alignment.Bottom) {
         if (big) BasicText(num, Modifier.widthIn(min = 24.dp).padding(end = 4.dp), style = TextStyle(fontFamily = Plate, fontSize = 14.sp, color = C.ink2))
         Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
+            if (sealed) WaxSeal(Modifier.padding(end = 5.dp).align(Alignment.CenterVertically).size(17.dp))
             BasicText(t, style = TextStyle(fontFamily = if (big) look.title else look.body, fontSize = if (big) 19.sp else 14.sp, color = if (big) C.ink else C.ink2), maxLines = if (big) 3 else 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             BasicText(" ·······································································", Modifier.weight(1f), style = TextStyle(fontSize = 10.sp, color = Color(0x667A5028)), maxLines = 1)
         }
@@ -151,9 +158,35 @@ private fun TocRow(num: String, t: String, page: Int?, look: BookLook, big: Bool
     }
 }
 
+/** A blob of red wax with a leaf pressed into it: the entry is sealed. */
+@Composable
+private fun WaxSeal(modifier: Modifier) {
+    val says = L("запечатано", "sealed")
+    androidx.compose.foundation.Canvas(modifier.semantics { contentDescription = says }) {
+        val r = size.minDimension / 2
+        val blob = androidx.compose.ui.graphics.Path().apply {
+            for (i in 0..36) {
+                val a = i * Math.PI / 18; val k = r * (.90f + .06f * Math.sin(a * 5 + .6).toFloat() + .04f * Math.cos(a * 3).toFloat())
+                val x = center.x + k * Math.cos(a).toFloat(); val y = center.y + k * Math.sin(a).toFloat()
+                if (i == 0) moveTo(x, y) else lineTo(x, y)
+            }
+            close()
+        }
+        drawPath(blob, Brush.radialGradient(listOf(Color(0xFFC0392B), Color(0xFF7A1F16)), center + Offset(-r * .25f, -r * .3f), r * 1.4f))
+        drawCircle(Color(0x66401008), r * .60f, style = androidx.compose.ui.graphics.drawscope.Stroke(r * .10f))
+        drawOval(Color(0xFFE8A99A), center + Offset(-r * .17f, -r * .36f), androidx.compose.ui.geometry.Size(r * .34f, r * .72f))
+        drawLine(Color(0xFF7A1F16), center + Offset(0f, -r * .3f), center + Offset(0f, r * .42f), r * .08f)
+    }
+}
+
+/**
+ * One entry on the book's paper. A long one either scrolls or – when [cuts] are asked for by [onCuts] – lies on several pages
+ * turned sideways, this being the page number [part].
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun NoteLeaf(app: App, l: Leaf.Note, look: BookLook, n: Int, open: ((PageRow) -> Unit)? = null, arrange: ((String) -> Unit)? = null) {
+fun NoteLeaf(app: App, l: Leaf.Note, look: BookLook, n: Int, open: ((PageRow) -> Unit)? = null, arrange: ((String) -> Unit)? = null,
+             part: Int = 0, cuts: List<Part>? = null, onCuts: ((List<Part>) -> Unit)? = null) {
     val p = l.page
     val mood = Mood.of(p.mood)
     val links = app.shelf.linksOf(p.id).mapNotNull { app.shelf.page(it) }
@@ -161,6 +194,20 @@ fun NoteLeaf(app: App, l: Leaf.Note, look: BookLook, n: Int, open: ((PageRow) ->
     val fields = app.shelf.fields(p.book)
     val extraName = app.shelf.book(p.book)?.extra
     val scroll = rememberScrollState()
+    val paged = onCuts != null && arrange == null
+    // what must not be cut between two pages: where each thing lies on the sheet, from top to bottom
+    val atoms = remember(p.id) { HashMap<String, Pair<androidx.compose.ui.layout.LayoutCoordinates, IntRange>>() }
+    val sheetAt = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
+    val lineAt = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
+    var moved by remember { mutableIntStateOf(0) }
+    var sheetHeight by remember { mutableIntStateOf(0) }
+    fun Modifier.whole(key: String): Modifier = if (!paged) this else this.onGloballyPositioned { c ->
+        val s = sheetAt[0]?.takeIf { it.isAttached } ?: return@onGloballyPositioned
+        val y = s.localPositionOf(c, Offset.Zero).y.toInt()
+        val at = y..y + c.size.height
+        if (atoms[key]?.second != at) moved++
+        atoms[key] = c to at
+    }
     // pictures moved by hand sit where they were put; the rest flow after the text
     val spots = remember(p.id, p.layout) { androidx.compose.runtime.mutableStateMapOf<String, Spot>().apply { putAll(Spot.parse(p.layout)) } }
     val flowAt = remember { androidx.compose.runtime.mutableStateMapOf<String, Offset>() }
@@ -182,7 +229,7 @@ fun NoteLeaf(app: App, l: Leaf.Note, look: BookLook, n: Int, open: ((PageRow) ->
     fun Modifier.movable(@Suppress("UNUSED_PARAMETER") key: String): Modifier = this
     // which picture lies under a finger: the last placed on top wins
     fun hit(at: Offset): String? {
-        val keys = listOf("photo", "drawing", "gif", "sticker")
+        val keys = p.shots.indices.map { Shot.key(it) } + listOf("drawing", "gif", "sticker")
         return keys.reversed().firstOrNull { k ->
             val sz = sizes[k] ?: return@firstOrNull false
             val sp = visibleSpot(k)
@@ -210,14 +257,18 @@ fun NoteLeaf(app: App, l: Leaf.Note, look: BookLook, n: Int, open: ((PageRow) ->
     }
     @Composable fun Placed(key: String, flow: Modifier, content: @Composable (Modifier) -> Unit) {
         if (key in spots) return
-        content(flow.onGloballyPositioned { c -> root?.let { r -> if (r.isAttached && c.isAttached) flowAt[key] = r.localPositionOf(c, Offset.Zero) } }.onSizeChanged { sizes[key] = it }.outline())
+        content(flow.whole(key).onGloballyPositioned { c -> root?.let { r -> if (r.isAttached && c.isAttached) flowAt[key] = r.localPositionOf(c, Offset.Zero) } }.onSizeChanged { sizes[key] = it }.outline())
     }
-    val photoView: (@Composable (Modifier) -> Unit)? = p.photo?.let { ph -> { m: Modifier -> picture(ph)?.let { painter ->
-        Column(m.rotate(if (p.id % 2 == 0L) 2f else -2.4f).shadow(6.dp).background(Color(0xFFFBF6EA)).padding(8.dp).padding(bottom = 4.dp)) {
-            Image(painter, null, Modifier.width(180.dp).aspectRatio(1.15f), contentScale = ContentScale.Crop)
-            BasicText(p.caption ?: if (Fields.PLACE in fields && p.place != null) p.title else p.place ?: p.title, Modifier.width(180.dp).padding(top = 4.dp), style = TextStyle(fontFamily = Hand, fontSize = 14.sp, color = C.ink2Fix, textAlign = TextAlign.Center), maxLines = 2)
+    val shots = p.shots
+    val photoViews: List<Pair<String, @Composable (Modifier) -> Unit>> = shots.mapIndexed { i, shot -> Shot.key(i) to { m: Modifier -> picture(shot.path)?.let { painter ->
+        // one photo takes the page; several are pasted in pairs, a bit smaller
+        val wide = if (shots.size == 1) 180.dp else 124.dp
+        val words = shot.caption.ifBlank { if (i > 0) "" else if (Fields.PLACE in fields && p.place != null) p.title else p.place ?: p.title }
+        Column(m.rotate(if ((p.id + i) % 2 == 0L) 2f else -2.4f).shadow(6.dp).background(Color(0xFFFBF6EA)).padding(8.dp).padding(bottom = 4.dp)) {
+            Image(painter, null, Modifier.width(wide).aspectRatio(1.15f), contentScale = ContentScale.Crop)
+            BasicText(words, Modifier.width(wide).padding(top = 4.dp), style = TextStyle(fontFamily = Hand, fontSize = 14.sp, color = C.ink2Fix, textAlign = TextAlign.Center), maxLines = 2)
         }
-    } } }
+    } ?: Unit } }
     val drawingView: (@Composable (Modifier) -> Unit)? = p.drawing?.let { dr -> { m: Modifier -> picture(dr)?.let { painter ->
         Column(m, horizontalAlignment = Alignment.CenterHorizontally) {
             Image(painter, null, Modifier.width(230.dp).aspectRatio(1f))
@@ -231,7 +282,8 @@ fun NoteLeaf(app: App, l: Leaf.Note, look: BookLook, n: Int, open: ((PageRow) ->
         }
     } }
     val stickerView: (@Composable (Modifier) -> Unit)? = p.sticker?.let { st -> { m: Modifier -> sticker(app.lib.media, st)?.let { Image(it, null, m.size(72.dp).rotate(8f)) } } }
-    val views = listOfNotNull(photoView?.let { "photo" to it }, drawingView?.let { "drawing" to it }, gifView?.let { "gif" to it }, stickerView?.let { "sticker" to it })
+    val holesAt = remember { mutableStateOf(Flowed(emptyList(), emptyList())) }
+    val views = photoViews + listOfNotNull(drawingView?.let { "drawing" to it }, gifView?.let { "gif" to it }, stickerView?.let { "sticker" to it })
     var tying by remember { mutableStateOf(false) }
     if (tying) ThreadDialog(app, p.id, app.shelf.linksOf(p.id).toSet(), { id, on -> app.run { if (on) link(p.id, id) else unlink(p.id, id) } }) { tying = false }
     if (arranging) ArrangeDialog(app, l, look, n, { arranging = false }) { lay -> app.run { savePage(p.copy(layout = lay)) }; arranging = false }
@@ -242,20 +294,45 @@ fun NoteLeaf(app: App, l: Leaf.Note, look: BookLook, n: Int, open: ((PageRow) ->
     val padL = rule?.let { maxWidth * it.first + 6.dp } ?: maxOf(34.dp, maxWidth * .085f)
     val padR = rule?.let { maxWidth * it.second + 6.dp } ?: maxOf(30.dp, maxWidth * .08f)
     val edge = maxOf(22.dp, maxHeight * .036f)
+    val room = with(density) { (maxHeight - edge * 2).roundToPx() }
+    val headPx = with(density) { PART_HEAD.roundToPx() }; val footPx = with(density) { PART_FOOT.roundToPx() }
+    val now = cuts?.getOrNull(part)
+    if (paged) LaunchedEffect(moved, sheetHeight, room, spots.toMap(), sizes.toMap(), holesAt.value) {
+        if (sheetHeight == 0) return@LaunchedEffect
+        val s = sheetAt[0]?.takeIf { it.isAttached } ?: return@LaunchedEffect
+        val text = lineAt[0]?.takeIf { it.isAttached }?.let { s.localPositionOf(it, Offset.Zero).y } ?: 0f
+        val lines = holesAt.value.lines.map { (a, b) -> (text + a).toInt() + 1..(text + b).toInt() - 1 }
+        val hand = holesAt.value.holes.map { (text + it.top).toInt()..(text + it.bottom).toInt() }
+        // the little ornament never stays alone at the foot: it goes with the keepsakes under it
+        val things = atoms.filterValues { it.first.isAttached }.mapValues { it.value.second }.toMutableMap()
+        val orn = things["orn"]; val scraps = things["scraps"]
+        if (orn != null && scraps != null) things["orn"] = orn.first..scraps.last
+        onCuts!!(cutPages(sheetHeight, things.values + lines + hand, room, room - footPx, room - headPx - footPx))
+    }
     Box(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = edge).clipToBounds()) {
-    Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
+    if (paged && part > 0) Row(Modifier.fillMaxWidth().height(PART_HEAD).padding(start = padL - 20.dp, end = padR - 20.dp), verticalAlignment = Alignment.CenterVertically) {
+        BasicText(p.title, Modifier.weight(1f), style = TextStyle(fontFamily = Hand, fontSize = 14.sp, color = C.ink2), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        BasicText("$n · ${part + 1}", style = TextStyle(fontFamily = Plate, fontSize = 12.sp, color = C.ink2))
+    }
+    // turned sideways, the page is a window onto its own part of the sheet
+    val from = if (part == 0) 0 else now?.from ?: 0
+    Column(if (!paged) Modifier.fillMaxSize().verticalScroll(scroll)
+        else Modifier.padding(top = if (part > 0) PART_HEAD else 0.dp).fillMaxWidth()
+            .height(with(density) { (now?.let { it.to - it.from } ?: if (part > 0) 0 else room).coerceAtMost(room).toDp() }).clipToBounds()
+            .layout { m, c -> val sheet = m.measure(c.copy(minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity)); layout(sheet.width, c.maxHeight) { sheet.place(0, -from) } }
+            .onGloballyPositioned { sheetAt[0] = it }.onSizeChanged { sheetHeight = it.height }) {
     Box(Modifier.fillMaxWidth().padding(start = padL - 20.dp, end = padR - 20.dp, top = 8.dp, bottom = 2.dp)
         .onSizeChanged { columnWidth = it.width }.onGloballyPositioned { root = it }.then(arrangeInput)) {
     Column(Modifier.fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.whole("top"), verticalAlignment = Alignment.CenterVertically) {
             BasicText((l.chapter?.title ?: "").uppercase(), Modifier.weight(1f), style = TextStyle(fontFamily = Plate, fontSize = 11.sp, letterSpacing = 2.sp, color = C.ink2))
             BasicText("$n", style = TextStyle(fontFamily = Plate, fontSize = 12.sp, color = C.ink2))
         }
         if (l.first && l.chapter != null) {
-            Image(painterResource(Art.head[kindIndex.getValue(app.shelf.kind(p.book))]), null, Modifier.fillMaxWidth().padding(top = 8.dp).height(50.dp))
-            BasicText(l.chapter.title, Modifier.fillMaxWidth().padding(bottom = 6.dp), style = TextStyle(fontFamily = look.title, fontSize = 28.sp, color = look.accent, textAlign = TextAlign.Center))
+            Image(painterResource(Art.head[kindIndex.getValue(app.shelf.kind(p.book))]), null, Modifier.fillMaxWidth().whole("head").padding(top = 8.dp).height(50.dp))
+            BasicText(l.chapter.title, Modifier.fillMaxWidth().whole("chapter").padding(bottom = 6.dp), style = TextStyle(fontFamily = look.title, fontSize = 28.sp, color = look.accent, textAlign = TextAlign.Center))
         }
-        Row(verticalAlignment = Alignment.Top) {
+        Row(Modifier.whole("title"), verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
                 BasicText(dayText(p.day, true), Modifier.padding(top = 8.dp), style = TextStyle(fontFamily = Hand, fontSize = 16.sp, color = C.ink2))
                 BasicText(p.title, style = TextStyle(fontFamily = look.title, fontSize = look.titleSize * .8f, color = C.ink, lineHeight = look.titleSize * .9f))
@@ -274,26 +351,29 @@ fun NoteLeaf(app: App, l: Leaf.Note, look: BookLook, n: Int, open: ((PageRow) ->
             val ox = sp.x * density.density - textAt.x; val oy = sp.y * density.density - textAt.y
             androidx.compose.ui.geometry.Rect(ox + xs.min(), oy + ys.min(), ox + xs.max(), oy + ys.max())
         } }
-        Box(Modifier.onGloballyPositioned { c -> root?.let { r -> if (r.isAttached && c.isAttached) textAt = r.localPositionOf(c, Offset.Zero) } }) {
-            TextFlow(txt, style, holes, if (look.dropCap && p.text.length > 40 && p.text.first().isLetter()) Art.initial[kindIndex.getValue(app.shelf.kind(p.book))] to look else null)
+        Box(Modifier.onGloballyPositioned { c -> lineAt[0] = c; root?.let { r -> if (r.isAttached && c.isAttached) textAt = r.localPositionOf(c, Offset.Zero) } }) {
+            TextFlow(txt, style, holes, if (look.dropCap && txt.length > 40 && txt.text.first().isLetter()) Art.initial[kindIndex.getValue(app.shelf.kind(p.book))] to look else null) { lines -> if (paged) Flowed(lines, holes).let { if (it != holesAt.value) holesAt.value = it } }
         }
-        photoView?.let { v -> Placed("photo", Modifier.padding(vertical = 14.dp).align(Alignment.CenterHorizontally), v) }
+        val loose = photoViews.filter { it.first !in spots }
+        if (loose.isNotEmpty()) FlowRow(Modifier.fillMaxWidth().padding(vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            loose.forEach { (key, v) -> androidx.compose.runtime.key(key) { Placed(key, Modifier, v) } }
+        }
         drawingView?.let { v -> Placed("drawing", Modifier.padding(vertical = 10.dp).align(Alignment.CenterHorizontally), v) }
         gifView?.let { v -> Placed("gif", Modifier.padding(vertical = 12.dp).align(Alignment.CenterHorizontally), v) }
         stickerView?.let { v -> Placed("sticker", Modifier.align(Alignment.End), v) }
-        p.audio?.let { a -> Voice(a, p.voiceSec) }
-        p.fileList.forEach { f -> Box(Modifier.padding(vertical = 4.dp)) { FileTag(f, look) } }
+        p.audio?.let { a -> Box(Modifier.whole("voice")) { Voice(a, p.voiceSec) } }
+        p.fileList.forEach { f -> Box(Modifier.whole("f:$f").padding(vertical = 4.dp)) { FileTag(f, look) } }
         p.linkUrl?.let { u ->
-            Row(Modifier.padding(vertical = 8.dp).fillMaxWidth().border(1.dp, Color(0x667A5028), RoundedCornerShape(4.dp)).padding(8.dp)) {
+            Row(Modifier.whole("link").padding(vertical = 8.dp).fillMaxWidth().border(1.dp, Color(0x667A5028), RoundedCornerShape(4.dp)).padding(8.dp)) {
                 BasicText(L("БИЛЕТ", "TICKET"), Modifier.padding(end = 8.dp), style = TextStyle(fontFamily = Plate, fontSize = 11.sp, color = look.accent))
                 BasicText(p.linkTitle ?: u, style = TextStyle(fontFamily = look.body, fontSize = 14.sp, color = C.ink), maxLines = 2)
             }
         }
         Spacer(Modifier.height(4.dp))
-        BasicText(look.orn, Modifier.fillMaxWidth(), style = TextStyle(fontSize = 15.sp, color = look.gold, textAlign = TextAlign.Center))
+        BasicText(look.orn, Modifier.fillMaxWidth().whole("orn"), style = TextStyle(fontSize = 15.sp, color = look.gold, textAlign = TextAlign.Center))
         // the page's keepsakes, pasted in like a scrapbook: each a thing of its own, with a small pencil caption
         // one row, swiped sideways if it is long, so the page keeps its height
-        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().whole("scraps").padding(top = 4.dp)) {
         Row(Modifier.horizontalScroll(rememberScrollState()).widthIn(min = maxWidth), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.Top) {
             if (Fields.MOOD in fields) Scrap(L("настроение", "mood"), -3f) {
                 Box(contentAlignment = Alignment.Center) {
@@ -301,8 +381,10 @@ fun NoteLeaf(app: App, l: Leaf.Note, look: BookLook, n: Int, open: ((PageRow) ->
                     BasicText(mood.title, style = TextStyle(fontFamily = Hand, fontSize = 14.sp, color = Color.White.copy(alpha = .92f)))
                 }
             }
-            if (Fields.PLACE in fields) p.place?.let { pl ->
-                Scrap(L("где", "where"), 6f) {
+            if (Fields.PLACE in fields && (p.place != null || p.hasPoint)) {
+                val pl = p.place ?: L("точка на карте", "a point on the map")
+                val map = p.hasPoint && open != null
+                Scrap(if (map) L("где · на карте ›", "where · map ›") else L("где", "where"), 6f, if (map) ({ app.go(Screen.Map(p.book, p.id)) }) else null) {
                     Box(Modifier.size(66.dp).border(2.dp, look.accent.copy(alpha = .6f), CircleShape).padding(3.dp).border(1.dp, look.accent.copy(alpha = .45f), CircleShape).padding(5.dp), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             BasicText(pl, style = TextStyle(fontFamily = Plate, fontSize = 8.sp, lineHeight = 9.sp, color = look.accent.copy(alpha = .85f), textAlign = TextAlign.Center), maxLines = 3)
@@ -346,7 +428,7 @@ fun NoteLeaf(app: App, l: Leaf.Note, look: BookLook, n: Int, open: ((PageRow) ->
             }
         }
         }
-        if (Fields.TAGS in fields && p.tagList.isNotEmpty()) Column(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (Fields.TAGS in fields && p.tagList.isNotEmpty()) Column(Modifier.fillMaxWidth().whole("tags").padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             BasicText(L("слова для указателя", "index words"), style = TextStyle(fontFamily = Hand, fontSize = 11.sp, color = C.ink2.copy(alpha = .75f), fontStyle = FontStyle.Italic))
             Box {
                 Box(Modifier.matchParentSize().padding(top = 5.dp).drawBehind { drawLine(Color(0xFFB08A56), Offset(0f, 0f), Offset(size.width, 0f), 1.5.dp.toPx()) })
@@ -364,7 +446,7 @@ fun NoteLeaf(app: App, l: Leaf.Note, look: BookLook, n: Int, open: ((PageRow) ->
                 }
             }
         }
-        FlowRow(Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp, bottom = 4.dp),
+        FlowRow(Modifier.align(Alignment.CenterHorizontally).whole("acts").padding(top = 6.dp, bottom = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (arrange == null) {
             BasicText(L("✎ править", "✎ edit"), Modifier.clickable { app.write(edit = p) }, style = TextStyle(fontFamily = Hand, fontSize = 15.sp, color = C.ink2))
@@ -381,11 +463,12 @@ fun NoteLeaf(app: App, l: Leaf.Note, look: BookLook, n: Int, open: ((PageRow) ->
             .graphicsLayer { scaleX = sp.s; scaleY = sp.s; rotationZ = sp.r; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f) }.outline())
     } }
     // room below for a picture dragged past the end of the text
-    Spacer(Modifier.width(1.dp).height((spots.values.maxOfOrNull { it.y + 260f * it.s } ?: 0f).dp))
+    if (!paged) Spacer(Modifier.width(1.dp).height((spots.values.maxOfOrNull { it.y + 260f * it.s } ?: 0f).dp))
     }
     }
+    if (paged && cuts != null && part < cuts.lastIndex) BasicText(L("дальше →", "read on →"), Modifier.align(Alignment.BottomEnd).padding(end = padR - 20.dp), style = TextStyle(fontFamily = Hand, fontSize = 14.sp, color = C.leather))
     // something is still below: a soft fade and a pencilled «more» at the foot of the page
-    if (scroll.maxValue - scroll.value > with(androidx.compose.ui.platform.LocalDensity.current) { 36.dp.toPx() }) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(54.dp)
+    if (!paged && scroll.maxValue - scroll.value > with(androidx.compose.ui.platform.LocalDensity.current) { 36.dp.toPx() }) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(54.dp)
         .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x55B08A56)))), contentAlignment = Alignment.BottomCenter) {
         BasicText(L("ещё ↓", "more ↓"), Modifier.padding(bottom = 8.dp).background(Color(0xE6F3E9D2), RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 1.dp),
             style = TextStyle(fontFamily = Hand, fontSize = 14.sp, color = C.leather))
@@ -426,6 +509,8 @@ fun IndexLeaf(app: App, ls: List<Leaf>, look: BookLook, jump: (Int) -> Unit) {
                     style = TextStyle(fontFamily = Plate, fontSize = 12.sp, color = if (kind == i) C.goldText else C.ink2))
             }
         }
+        if (kind == 2 && notes.any { it.second.hasPoint }) BasicText(L("развернуть карту ›", "unfold the map ›"), Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp).clickable { app.go(Screen.Map(notes.first().second.book)) }.padding(horizontal = 10.dp, vertical = 4.dp),
+            style = TextStyle(fontFamily = Hand, fontSize = 17.sp, color = look.accent, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline))
         Spacer(Modifier.height(10.dp))
         var letter = ""
         entries.forEach { (w, pages) ->
@@ -457,6 +542,8 @@ fun BookMenu(app: App, id: String, page: PageRow?, close: () -> Unit) {
                 add(Triple(Art.ui[9], L("Открытка", "Postcard")) { close(); app.sheet(Sheet.Card(id, page?.id)) })
                 add(Triple(Art.tool[13], L("Формуляр книги", "The book's card")) { close(); app.sheet(Sheet.Profile(id)) })
                 add(Triple(Art.tool[6], L("Поля страниц", "Page fields")) { close(); app.sheet(Sheet.Fields(id)) })
+                add(Triple(Art.ui[10], L("Оформление книги", "The book's dress")) { close(); app.sheet(Sheet.Style(id)) })
+                add(Triple(Art.tool[15], L("Карта мест", "The map of places")) { close(); app.go(Screen.Map(id)) })
                 if (page != null) add(Triple(Art.ui[11], L("Вырвать страницу", "Tear out the page")) {
                     close(); app.run { delete(page) }; app.toast(L("Страница вырвана. Книга чуть-чуть обиделась.", "Page torn out. The book is a little hurt."), Art.ui[11])
                 })
@@ -517,7 +604,7 @@ private fun DropCap(txt: androidx.compose.ui.text.AnnotatedString, style: TextSt
  * Each line takes the widest free stretch of its band; a band with too little room is skipped.
  */
 @Composable
-fun TextFlow(txt: androidx.compose.ui.text.AnnotatedString, style: TextStyle, holes: List<androidx.compose.ui.geometry.Rect>, cap: Pair<Int, BookLook>?) {
+fun TextFlow(txt: androidx.compose.ui.text.AnnotatedString, style: TextStyle, holes: List<androidx.compose.ui.geometry.Rect>, cap: Pair<Int, BookLook>?, laid: ((List<Pair<Float, Float>>) -> Unit)? = null) {
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
         val dens = androidx.compose.ui.platform.LocalDensity.current
@@ -547,11 +634,12 @@ fun TextFlow(txt: androidx.compose.ui.text.AnnotatedString, style: TextStyle, ho
             }
             out
         }
+        if (laid != null) androidx.compose.runtime.SideEffect { laid(lines.map { it.y to it.y + it.r.size.height }) }
         // what follows the text (keepsakes, tags) starts below every picture placed by hand, never under it
         val total = (lines.maxOfOrNull { it.y + it.r.size.height } ?: 0f).coerceAtLeast(if (cap != null) capPx else 0f)
             .coerceAtLeast((holes.maxOfOrNull { it.bottom } ?: 0f) + pad)
         Box(Modifier.fillMaxWidth().height(with(dens) { total.toDp() })) {
-            androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) { lines.forEach { l -> drawText(l.r, topLeft = Offset(l.x, l.y)) } }
+            androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) { lines.forEach { l -> strokes(l.r, Offset(l.x, l.y)); drawText(l.r, topLeft = Offset(l.x, l.y)) } }
             cap?.let { (frame, look) ->
                 Box(Modifier.size(50.dp).padding(top = 2.dp), contentAlignment = Alignment.Center) {
                     Image(painterResource(frame), null, Modifier.fillMaxSize())
@@ -562,11 +650,18 @@ fun TextFlow(txt: androidx.compose.ui.text.AnnotatedString, style: TextStyle, ho
     }
 }
 
+/** How the text lay down: its lines from top to bottom and the pictures it runs around. */
+private data class Flowed(val lines: List<Pair<Float, Float>>, val holes: List<androidx.compose.ui.geometry.Rect>)
+
+/** The running title of a following page and the «read on» at the foot. */
+private val PART_HEAD = 30.dp
+private val PART_FOOT = 24.dp
+
 /** A keepsake pasted onto the page, a little askew, with a pencilled word above saying what it is. */
 @Composable
-private fun Scrap(caption: String, tilt: Float, content: @Composable () -> Unit) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        BasicText(caption, style = TextStyle(fontFamily = Hand, fontSize = 12.sp, color = C.ink2.copy(alpha = .75f), fontStyle = FontStyle.Italic))
+private fun Scrap(caption: String, tilt: Float, onClick: (() -> Unit)? = null, content: @Composable () -> Unit) {
+    Column(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        BasicText(caption, style = TextStyle(fontFamily = Hand, fontSize = 12.sp, color = if (onClick != null) C.leather else C.ink2.copy(alpha = .75f), fontStyle = FontStyle.Italic))
         Box(Modifier.rotate(tilt)) { content() }
     }
 }

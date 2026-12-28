@@ -62,6 +62,8 @@ sealed class Screen {
     data object Ledger : Screen()
     data object Spells : Screen()
     data object Plates : Screen()
+    /** The map of every point put on pages: of one book or of all of them; opened at a page if given. */
+    data class Map(val book: String? = null, val page: Long? = null) : Screen()
 }
 
 /** One open sheet at a time. */
@@ -98,7 +100,7 @@ class App(val lib: Library, val shelf: Shelf, val profile: Profile, private val 
         sheet(Sheet.Write(edit?.let {
             Draft(it.book, it.chapter, it.title, it.text, app.folio.domain.Mood.of(it.mood), it.music.orEmpty(), it.place.orEmpty(), it.peopleList, it.tagList,
                 it.photo, it.gif, it.audio, it.voiceSec, it.drawing, it.sticker, it.linkUrl, it.linkTitle, edit = it.id, extra = it.extra.orEmpty(), layout = it.layout.orEmpty(), track = it.track,
-                caption = it.caption.orEmpty(), files = it.fileList)
+                caption = it.caption.orEmpty(), files = it.fileList, more = app.folio.data.Shot.parse(it.more), lat = it.lat, lon = it.lon)
         } ?: Draft(b, ch, text = text)))
     }
 }
@@ -156,6 +158,7 @@ fun Root(lib: Library, open: String?, shared: MutableStateFlow<String?>, reopen:
             open == "ledger" -> goTo(Screen.Ledger)
             open == "spells" -> goTo(Screen.Spells)
             open == "plates" -> goTo(Screen.Plates)
+            open == "map" -> goTo(Screen.Map())
             open == "write" -> app.write()
             open == "bind" -> sheet = Sheet.Bind()
             open == "settings" -> sheet = Sheet.Settings
@@ -178,11 +181,12 @@ fun Root(lib: Library, open: String?, shared: MutableStateFlow<String?>, reopen:
                 Screen.Ledger -> LedgerScreen(app)
                 Screen.Spells -> SpellsScreen(app)
                 Screen.Plates -> PlatesScreen(app)
+                is Screen.Map -> MapScreen(app, sc.book, sc.page)
             }
         }
-        if (screen !is Screen.Book) Dock(screen, app, Modifier.align(Alignment.BottomCenter))
+        if (screen !is Screen.Book && screen !is Screen.Map) Dock(screen, app, Modifier.align(Alignment.BottomCenter))
         if (sheet == null && fed == null) {
-            val key = when (screen) { Screen.Shelf -> "shelf"; is Screen.Book -> "book"; Screen.Ledger -> "ledger"; Screen.Spells -> "spells"; Screen.Plates -> "plates" }
+            val key = when (screen) { Screen.Shelf -> "shelf"; is Screen.Book -> "book"; Screen.Ledger -> "ledger"; Screen.Spells -> "spells"; Screen.Plates -> "plates"; is Screen.Map -> "map" }
             FirstHint(app, key, Modifier.align(Alignment.BottomCenter).widthIn(max = 560.dp).navigationBarsPadding().padding(bottom = if (screen is Screen.Book) 78.dp else 96.dp))
         }
 

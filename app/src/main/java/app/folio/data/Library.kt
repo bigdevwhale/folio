@@ -9,6 +9,7 @@ import app.folio.domain.Kind
 import app.folio.domain.L
 import app.folio.domain.Levels
 import app.folio.domain.Like
+import app.folio.domain.Marks
 import app.folio.domain.Mood
 import app.folio.domain.pickVignette
 import kotlinx.coroutines.flow.Flow
@@ -63,6 +64,8 @@ data class Profile(
     val moods: List<app.folio.domain.MoodSpec> = emptyList(),
     /** books whose ruled paper goes without the red margins */
     val clean: Set<String> = emptySet(),
+    /** books whose long entries are scrolled up and down instead of turned like pages */
+    val scroll: Set<String> = emptySet(),
     /** "light", "dark" or "system" */
     val theme: String = "light",
 ) {
@@ -70,7 +73,7 @@ data class Profile(
         .put("anim", anim).put("chat", chat).put("big", big).put("owned", JSONArray(owned.toList())).put("threads", threads)
         .put("spells", JSONArray(spells.map { (n, r) -> JSONObject().put("n", n).put("r", JSONArray(r)) })).put("seen", JSONArray(seen.toList()))
         .put("remind", remind).put("pin", pin ?: "").put("bio", bio).put("quick", quick).put("lastBook", lastBook ?: "").put("lastChapter", lastChapter).put("room", room).put("keep", JSONArray(keep.toList()))
-        .put("moods", JSONArray(moods.map { JSONObject().put("id", it.id).put("n", it.name).put("c", it.color).put("h", it.hidden) })).put("clean", JSONArray(clean.toList())).put("theme", theme).toString()
+        .put("moods", JSONArray(moods.map { JSONObject().put("id", it.id).put("n", it.name).put("c", it.color).put("h", it.hidden) })).put("clean", JSONArray(clean.toList())).put("scroll", JSONArray(scroll.toList())).put("theme", theme).toString()
 
     companion object {
         fun of(s: String?): Profile {
@@ -85,7 +88,7 @@ data class Profile(
                 seen = strs("seen").toSet(), remind = o.optInt("remind", -1), pin = o.optString("pin").ifEmpty { null }, bio = o.optBoolean("bio"),
                 quick = o.optBoolean("quick"), lastBook = o.optString("lastBook").ifEmpty { null }, lastChapter = o.optLong("lastChapter"), room = o.optString("room", "shelf"), keep = strs("keep").toSet(),
                 moods = o.optJSONArray("moods")?.let { a -> (0 until a.length()).map { i -> a.getJSONObject(i).let { x -> app.folio.domain.MoodSpec(x.getString("id"), x.optString("n"), x.getLong("c"), x.optBoolean("h")) } } } ?: emptyList(),
-                clean = strs("clean").toSet(), theme = o.optString("theme", "light"),
+                clean = strs("clean").toSet(), scroll = strs("scroll").toSet(), theme = o.optString("theme", "light"),
             )
         }
     }
@@ -155,14 +158,32 @@ data class Draft(
     /** threads to draw on saving, and ones to cut (page ids) */
     val links: List<Long> = emptyList(),
     val cut: List<Long> = emptyList(),
+    /** photos after the first one */
+    val more: List<Shot> = emptyList(),
+    val lat: Double? = null,
+    val lon: Double? = null,
 ) {
     val empty get() = title.isBlank() && text.isBlank() && photo == null && gif == null && drawing == null && audio == null && files.isEmpty()
     val hasPicture get() = photo != null || gif != null || drawing != null
+    val hasPoint get() = lat != null && lon != null
+    val shots: List<Shot> get() = listOfNotNull(photo?.let { Shot(it, caption) }) + more
+    fun withShots(l: List<Shot>) = copy(photo = l.firstOrNull()?.path, caption = l.firstOrNull()?.caption.orEmpty(), more = l.drop(1).take(MAX_PHOTOS - 1))
+
+    /** Takes the [i]th photo off; the ones after it keep the places they were moved to by hand. */
+    fun dropShot(i: Int): Draft {
+        val n = shots.size
+        val moved = runCatching { JSONObject(layout) }.getOrNull()?.let { o ->
+            for (k in i until n) o.remove(Shot.key(k)).also { _ -> if (k + 1 < n) o.opt(Shot.key(k + 1))?.let { o.put(Shot.key(k), it) } }
+            if (o.length() == 0) "" else o.toString()
+        } ?: layout
+        return withShots(shots.filterIndexed { k, _ -> k != i }).copy(layout = moved)
+    }
 
     fun json(): String = JSONObject().put("book", book).put("chapter", chapter).put("title", title).put("text", text).put("mood", mood?.id ?: "")
         .put("music", music).put("place", place).put("people", JSONArray(people)).put("tags", JSONArray(tags)).put("photo", photo ?: "").put("gif", gif ?: "")
         .put("audio", audio ?: "").put("voiceSec", voiceSec).put("drawing", drawing ?: "").put("sticker", sticker ?: -1).put("linkUrl", linkUrl ?: "")
-        .put("linkTitle", linkTitle ?: "").put("extra", extra).put("layout", layout).put("track", track ?: "").put("caption", caption).put("files", JSONArray(files)).put("links", JSONArray(links)).put("cut", JSONArray(cut)).toString()
+        .put("linkTitle", linkTitle ?: "").put("extra", extra).put("layout", layout).put("track", track ?: "").put("caption", caption).put("files", JSONArray(files)).put("links", JSONArray(links)).put("cut", JSONArray(cut))
+        .put("more", Shot.array(more)).put("lat", lat).put("lon", lon).toString()
 
     companion object {
         fun of(s: String): Draft? = runCatching {
@@ -174,7 +195,9 @@ data class Draft(
                 o.optInt("sticker", -1).takeIf { it >= 0 }, str("linkUrl"), str("linkTitle"), extra = o.optString("extra"), layout = o.optString("layout"), track = str("track"),
                 caption = o.optString("caption"), files = list("files"),
                 links = o.optJSONArray("links")?.let { a -> (0 until a.length()).map { a.getLong(it) } } ?: emptyList(),
-                cut = o.optJSONArray("cut")?.let { a -> (0 until a.length()).map { a.getLong(it) } } ?: emptyList())
+                cut = o.optJSONArray("cut")?.let { a -> (0 until a.length()).map { a.getLong(it) } } ?: emptyList(),
+                more = o.optJSONArray("more")?.let { Shot.array(it) } ?: emptyList(),
+                lat = o.optDouble("lat").takeIf { !it.isNaN() }, lon = o.optDouble("lon").takeIf { !it.isNaN() })
         }.getOrNull()
     }
 }
@@ -224,7 +247,7 @@ class Library(private val c: Context) {
     /** Titles in [[double brackets]] become threads to those pages. */
     private suspend fun threadsFor(id: Long, text: String, s: Shelf): Int {
         var n = 0
-        Regex("\\[\\[(.+?)]]").findAll(text).forEach { m ->
+        Regex("\\[\\[(.+?)]]").findAll(Marks.plain(text)).forEach { m ->
             val t = m.groupValues[1].trim().lowercase()
             s.pages.firstOrNull { it.id != id && it.title.lowercase() == t }?.let { dao.thread(ThreadRow(minOf(id, it.id), maxOf(id, it.id))); n++ }
         }
@@ -241,6 +264,7 @@ class Library(private val c: Context) {
             people = d.people.joinToString("\n"), tags = d.tags.joinToString("\n"), photo = d.photo, gif = d.gif, audio = d.audio, voiceSec = d.voiceSec,
             drawing = d.drawing, sticker = d.sticker, linkUrl = d.linkUrl, linkTitle = d.linkTitle, extra = d.extra.trim().ifEmpty { null }, layout = d.layout.ifEmpty { null }, track = d.track,
             caption = d.caption.trim().ifEmpty { null }, files = d.files.joinToString("\n").ifEmpty { null },
+            more = Shot.json(d.more), lat = d.lat, lon = d.lon,
             vignette = pickVignette(d.title + " " + d.text + " " + d.tags.joinToString(" "), s.pages.size), inbox = k == Kind.POCKET && d.book !in profile.first().keep, created = System.currentTimeMillis(),
         )
         if (d.edit != null) {
@@ -258,9 +282,9 @@ class Library(private val c: Context) {
         if (d.qday) { drops += 2; why += L("вопрос дня", "question of the day") }
         if (links > 0) { drops += 2; why += L("нить", "a thread") }
         if (d.hasPicture || d.audio != null || d.track != null || d.linkUrl != null || d.files.isNotEmpty()) { drops += 1; why += L("вклейка", "a keepsake") }
-        if (d.text.contains("==")) { drops += 1; why += L("маркер", "a highlight") }
+        if (Marks.parse(d.text).inks.isNotEmpty()) { drops += 1; why += L("маркер", "a highlight") }
         when (k.like) {
-            Like.PLACE -> if (d.place.isNotBlank()) { drops += 3; why += L("любимое – штемпель", "favourite: a postmark") }
+            Like.PLACE -> if (d.place.isNotBlank() || d.hasPoint) { drops += 3; why += L("любимое – штемпель", "favourite: a postmark") }
             Like.MOOD -> if (d.mood != null) { drops += 2; why += L("любимое – настроение", "favourite: a mood") }
             Like.LIST -> if (Regex("(^|\\n)\\s*[-—–•]").containsMatchIn(d.text)) { drops += 2; why += L("любимое – список", "favourite: a list") }
             Like.LINKS -> if (links > 0) { drops += 2; why += L("любимое – нить", "favourite: a thread") }

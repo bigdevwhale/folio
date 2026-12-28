@@ -109,6 +109,7 @@ dependencies {
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
     implementation(libs.androidx.exifinterface)
+    implementation(libs.osmdroid)
     implementation(libs.androidx.profileinstaller)
     implementation("androidx.biometric:biometric:1.1.0")
     debugImplementation(libs.androidx.compose.ui.tooling)

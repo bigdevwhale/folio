@@ -83,11 +83,33 @@ data class PageRow(
     val caption: String? = null,
     /** Files kept with the page (tickets, PDFs, documents): media paths, one per line. */
     val files: String? = null,
+    /** Photos after the first one, up to [MAX_PHOTOS] in all: JSON [{"p":path,"c":caption},…]. */
+    val more: String? = null,
+    /** The point on the map the owner put for this page. */
+    val lat: Double? = null,
+    val lon: Double? = null,
 ) {
     fun isSealed(day: Long = today()) = sealed != null && sealed > day
     val peopleList get() = people.lines().filter { it.isNotBlank() }
     val tagList get() = tags.lines().filter { it.isNotBlank() }
     val fileList get() = files.orEmpty().lines().filter { it.isNotBlank() }
+    /** Every photo on the page, the first one included. */
+    val shots: List<Shot> get() = listOfNotNull(photo?.let { Shot(it, caption.orEmpty()) }) + Shot.parse(more)
+    val hasPoint get() = lat != null && lon != null
+}
+
+const val MAX_PHOTOS = 5
+
+/** A photo on a page and the words written under it. */
+data class Shot(val path: String, val caption: String = "") {
+    companion object {
+        fun parse(j: String?): List<Shot> = runCatching { array(org.json.JSONArray(j ?: return emptyList())) }.getOrDefault(emptyList())
+        fun array(a: org.json.JSONArray) = (0 until a.length()).map { i -> a.getJSONObject(i).let { Shot(it.getString("p"), it.optString("c")) } }
+        fun array(l: List<Shot>) = org.json.JSONArray(l.map { org.json.JSONObject().put("p", it.path).put("c", it.caption) })
+        fun json(l: List<Shot>): String? = if (l.isEmpty()) null else array(l.map { it.copy(caption = it.caption.trim()) }).toString()
+        /** The name a photo goes by in the page's layout: photo, photo2 … photo5. */
+        fun key(i: Int) = if (i == 0) "photo" else "photo${i + 1}"
+    }
 }
 
 /** 2: per-book fields and the book's own field. */
@@ -123,6 +145,15 @@ val M5_6 = object : androidx.room.migration.Migration(5, 6) {
     override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE pages ADD COLUMN caption TEXT")
         db.execSQL("ALTER TABLE pages ADD COLUMN files TEXT")
+    }
+}
+
+/** 7: several photos on a page, a point on the map. */
+val M6_7 = object : androidx.room.migration.Migration(6, 7) {
+    override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE pages ADD COLUMN more TEXT")
+        db.execSQL("ALTER TABLE pages ADD COLUMN lat REAL")
+        db.execSQL("ALTER TABLE pages ADD COLUMN lon REAL")
     }
 }
 
@@ -174,14 +205,14 @@ interface FolioDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun putThreads(t: List<ThreadRow>)
 }
 
-@Database(entities = [BookRow::class, ChapterRow::class, PageRow::class, ThreadRow::class], version = 6, exportSchema = true)
+@Database(entities = [BookRow::class, ChapterRow::class, PageRow::class, ThreadRow::class], version = 7, exportSchema = true)
 abstract class FolioDb : RoomDatabase() {
     abstract fun dao(): FolioDao
 
     companion object {
         @Volatile private var one: FolioDb? = null
         fun get(c: Context) = one ?: synchronized(this) {
-            one ?: Room.databaseBuilder(c.applicationContext, FolioDb::class.java, "folio.db").addMigrations(M1_2, M2_3, M3_4, M4_5, M5_6).build().also { one = it }
+            one ?: Room.databaseBuilder(c.applicationContext, FolioDb::class.java, "folio.db").addMigrations(M1_2, M2_3, M3_4, M4_5, M5_6, M6_7).build().also { one = it }
         }
         /** Tests get a fresh database for every fresh application. */
         internal fun forget() { one = null }

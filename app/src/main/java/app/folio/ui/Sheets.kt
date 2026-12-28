@@ -91,9 +91,12 @@ import androidx.core.content.ContextCompat
 import app.folio.data.Draft
 import app.folio.data.Fed
 import app.folio.data.Library
+import app.folio.data.MAX_PHOTOS
+import app.folio.data.Shot
 import app.folio.data.today
 import app.folio.domain.Kind
 import app.folio.domain.L
+import app.folio.domain.Marks
 import app.folio.domain.Levels
 import app.folio.domain.Mood
 import app.folio.domain.ROMAN
@@ -255,7 +258,7 @@ private fun keepFile(c: Context, uri: Uri, dir: File): String? = runCatching {
 fun WriteSheet(app: App, start: Draft, openDrawer: String? = null, restored: Boolean = false) {
     var d by remember(start) { mutableStateOf(start) }
     var pick by remember { mutableStateOf(false) }
-    var more by remember { mutableStateOf(start.track != null || start.music.isNotEmpty() || (start.edit != null && (start.place.isNotEmpty() || start.people.isNotEmpty() || start.tags.isNotEmpty()))) }
+    var more by remember { mutableStateOf(start.track != null || start.music.isNotEmpty() || (start.edit != null && (start.place.isNotEmpty() || start.hasPoint || start.people.isNotEmpty() || start.tags.isNotEmpty()))) }
     var drawer by remember { mutableStateOf(openDrawer?.substringBefore(':')) }
     var drawing by remember { mutableStateOf(false) }
     var preview by remember { mutableStateOf(false) }
@@ -263,6 +266,11 @@ fun WriteSheet(app: App, start: Draft, openDrawer: String? = null, restored: Boo
     var ownStickers by remember { mutableStateOf(Stickers.own(app.lib.media)) }
     var rec by remember { mutableStateOf<MediaRecorder?>(null) }
     var recStart by remember { mutableStateOf(0L) }
+    // the text without its signs, and the marks beside it; the draft keeps both as one string
+    val page = remember(start) { PageText(start.text) }
+    var pens by remember { mutableStateOf(false) }
+    fun penned() { d = d.copy(text = page.raw) }
+    val live = remember(page.inks, C.dark) { marksLive(page.inks) }
     val ctx = LocalContext.current
     val kind = app.shelf.kind(d.book)
     val look = bookLook(app.shelf.book(d.book), kind)
@@ -271,7 +279,15 @@ fun WriteSheet(app: App, start: Draft, openDrawer: String? = null, restored: Boo
     var fresh by remember { mutableStateOf(restored) }
     // every change is kept, so nothing is lost if the sheet is closed by mistake
     LaunchedEffect(d) { delay(300); app.lib.saveDraft(d) }
-    val photoPick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { u -> u?.let { saveBitmap(ctx, it, app.lib.media) }?.let { d = d.copy(photo = it) } }
+    fun addShot(path: String) {
+        if (d.shots.size < MAX_PHOTOS) d = d.withShots(d.shots + Shot(path))
+        else app.toast(L("На странице уже пять фотографий", "The page already has five photos"), Art.tool[2])
+    }
+    val photoPick = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PHOTOS)) { us ->
+        val room = MAX_PHOTOS - d.shots.size
+        us.take(room).forEach { u -> saveBitmap(ctx, u, app.lib.media)?.let { addShot(it) } }
+        if (us.size > room) app.toast(L("На странице помещается пять фотографий, лишние не вклеены", "A page holds five photos; the rest were left out"), Art.tool[2])
+    }
     val stickerPick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { u ->
         u?.let { Stickers.make(ctx, it, app.lib.media) }?.let { d = d.copy(sticker = it); ownStickers = Stickers.own(app.lib.media); drawer = null }
     }
@@ -313,14 +329,20 @@ fun WriteSheet(app: App, start: Draft, openDrawer: String? = null, restored: Boo
     }
     val footer = LocalFooter.current
     val feedLabel = if (d.edit != null) L("Сохранить", "Save") else L("Скормить ", "Feed it to ") + (app.shelf.book(d.book)?.name?.let { L("книге «$it»", "«$it»") } ?: kind.dative)
-    androidx.compose.runtime.SideEffect { footer.value = { BigButton(feedLabel, enabled = !d.empty && rec == null) { feedNow() } } }
+    androidx.compose.runtime.SideEffect { footer.value = {
+        Column {
+            // the pens stand above the keyboard as soon as some words are chosen
+            if (pens || !page.value.selection.collapsed) Box(Modifier.padding(top = 8.dp)) { PenTray(page, ::penned) }
+            BigButton(feedLabel, enabled = !d.empty && rec == null) { feedNow() }
+        }
+    } }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { footer.value = null } }
 
     WriterColumns(page = {
     SheetTitle(if (d.edit != null) L("Правка страницы", "Editing a page") else L("Новая страница", "A new page"))
     if (fresh) Row(Modifier.padding(bottom = 6.dp).fillMaxWidth().background(Color(0x22C99A2E), RoundedCornerShape(6.dp)).padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         BasicText(L("Черновик сохранился – продолжаем с того же места.", "Your draft was kept – carry on."), Modifier.weight(1f), style = TextStyle(fontFamily = Hand, fontSize = 15.sp, color = C.ink))
-        BasicText(L("начать заново", "start over"), Modifier.clickable { app.lib.saveDraft(null); d = Draft(d.book, d.chapter); fresh = false }.padding(start = 8.dp),
+        BasicText(L("начать заново", "start over"), Modifier.clickable { app.lib.saveDraft(null); d = Draft(d.book, d.chapter); page.put(""); fresh = false }.padding(start = 8.dp),
             style = TextStyle(fontFamily = Hand, fontSize = 15.sp, color = C.leather, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline))
     }
     // which book and chapter: one line, the shelf opens on tap
@@ -354,25 +376,29 @@ fun WriteSheet(app: App, start: Draft, openDrawer: String? = null, restored: Boo
             // a pencil rule between the title and the text
             Box(Modifier.padding(top = 8.dp, bottom = 10.dp).fillMaxWidth(.5f).height(1.dp).background(Color(0x337A5028)))
             Box {
-                if (d.text.isEmpty()) BasicText(kind.question, style = TextStyle(fontFamily = look.body, fontSize = 16.sp, color = C.ink2.copy(alpha = .6f)))
-                BasicTextField(d.text, { d = d.copy(text = it) }, Modifier.fillMaxWidth().heightIn(min = if (LocalSplitWriter.current) 240.dp else 140.dp), textStyle = TextStyle(fontFamily = look.body, fontSize = 17.sp, color = C.ink, lineHeight = 24.sp), cursorBrush = SolidColor(C.leather),
-                    visualTransformation = MarkerLive, keyboardOptions = Sentences)
+                if (page.value.text.isEmpty()) BasicText(kind.question, style = TextStyle(fontFamily = look.body, fontSize = 16.sp, color = C.ink2.copy(alpha = .6f)))
+                BasicTextField(page.value, { page.type(it); penned() }, Modifier.fillMaxWidth().heightIn(min = if (LocalSplitWriter.current) 240.dp else 140.dp), textStyle = TextStyle(fontFamily = look.body, fontSize = 17.sp, color = C.ink, lineHeight = 24.sp), cursorBrush = SolidColor(C.leather),
+                    visualTransformation = live, keyboardOptions = Sentences)
             }
             // what is glued in, shown as it will sit on the page; ✕ takes it off
-            d.photo?.let { ph -> picture(ph)?.let { painter ->
-                Box(Modifier.padding(top = 10.dp).align(Alignment.CenterHorizontally)) {
-                    Column(Modifier.padding(6.dp).rotate(-2f).shadow(4.dp).background(Color(0xFFFBF6EA)).padding(6.dp).padding(bottom = 3.dp)) {
-                        Image(painter, null, Modifier.width(150.dp).aspectRatio(1.15f), contentScale = ContentScale.Crop)
-                        Box(Modifier.width(150.dp).padding(top = 3.dp)) {
-                            val cap = TextStyle(fontFamily = Hand, fontSize = 13.sp, color = C.ink2, textAlign = TextAlign.Center)
-                            if (d.caption.isEmpty()) BasicText(L("✎ подпись под фото", "✎ caption"), Modifier.fillMaxWidth(), style = cap.copy(color = C.ink2.copy(alpha = .55f)))
-                            BasicTextField(d.caption, { d = d.copy(caption = it.replace("\n", " ").take(80)) }, Modifier.fillMaxWidth(), textStyle = cap, cursorBrush = SolidColor(C.leather),
-                                keyboardOptions = Sentences, maxLines = 2)
+            val shots = d.shots
+            if (shots.isNotEmpty()) FlowRow(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                val wide = if (shots.size == 1) 150.dp else 118.dp
+                shots.forEachIndexed { i, shot -> picture(shot.path)?.let { painter -> androidx.compose.runtime.key(shot.path, i) {
+                    Box {
+                        Column(Modifier.padding(6.dp).rotate(if (i % 2 == 0) -2f else 1.6f).shadow(4.dp).background(Color(0xFFFBF6EA)).padding(6.dp).padding(bottom = 3.dp)) {
+                            Image(painter, null, Modifier.width(wide).aspectRatio(1.15f), contentScale = ContentScale.Crop)
+                            Box(Modifier.width(wide).padding(top = 3.dp)) {
+                                val cap = TextStyle(fontFamily = Hand, fontSize = 13.sp, color = C.ink2Fix, textAlign = TextAlign.Center)
+                                if (shot.caption.isEmpty()) BasicText(L("✎ подпись под фото", "✎ caption"), Modifier.fillMaxWidth(), style = cap.copy(color = C.ink2Fix.copy(alpha = .55f)), maxLines = 1)
+                                BasicTextField(shot.caption, { v -> d = d.withShots(d.shots.mapIndexed { k, s -> if (k == i) s.copy(caption = v.replace("\n", " ").take(80)) else s }) }, Modifier.fillMaxWidth(), textStyle = cap,
+                                    cursorBrush = SolidColor(C.leather), keyboardOptions = Sentences, maxLines = 2)
+                            }
                         }
+                        Box(Modifier.align(Alignment.TopEnd)) { Off { d = d.dropShot(i) } }
                     }
-                    Box(Modifier.align(Alignment.TopEnd)) { Off { d = d.copy(photo = null) } }
-                }
-            } }
+                } } }
+            }
             d.drawing?.let { dr -> picture(dr)?.let { painter ->
                 Box(Modifier.padding(top = 8.dp).align(Alignment.CenterHorizontally)) {
                     Image(painter, null, Modifier.size(150.dp))
@@ -397,7 +423,7 @@ fun WriteSheet(app: App, start: Draft, openDrawer: String? = null, restored: Boo
                 Off { d = d.copy(files = d.files - f) }
             } }
             if (rec != null) BasicText(L("● идёт запись… нажмите «стоп»", "● recording… tap «stop»"), Modifier.padding(top = 8.dp), style = TextStyle(fontFamily = Hand, fontSize = 15.sp, color = Color(0xFFB5403A)))
-            ThreadHints(app, d.text, d.edit) { d = d.copy(text = it) }
+            ThreadHints(app, page.value.text, d.edit) { page.type(TextFieldValue(it, TextRange(it.length))); penned() }
             // threads picked from the list: the ones there already, plus new, minus cut
             val tied = ((d.edit?.let { app.shelf.linksOf(it) } ?: emptyList()) + d.links - d.cut.toSet()).toSet()
             Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -429,14 +455,14 @@ fun WriteSheet(app: App, start: Draft, openDrawer: String? = null, restored: Boo
             mood = (d.mood ?: Mood.MUSE).id, music = d.music.ifBlank { null }, place = d.place.ifBlank { null }, people = d.people.joinToString("\n"), tags = d.tags.joinToString("\n"),
             photo = d.photo, gif = d.gif, audio = d.audio, voiceSec = d.voiceSec, drawing = d.drawing, sticker = d.sticker, linkUrl = d.linkUrl, linkTitle = d.linkTitle,
             vignette = pickVignette(d.title + " " + d.text + " " + d.tags.joinToString(" "), app.shelf.pages.size), extra = d.extra.ifBlank { null }, layout = d.layout.ifBlank { null }, track = d.track,
-            caption = d.caption.trim().ifEmpty { null }, files = d.files.joinToString("\n").ifEmpty { null })
+            caption = d.caption.trim().ifEmpty { null }, files = d.files.joinToString("\n").ifEmpty { null }, more = Shot.json(d.more), lat = d.lat, lon = d.lon)
         ArrangeDialog(app, Leaf.Note(row, app.shelf.chaptersOf(d.book).firstOrNull { it.id == d.chapter }, false), look, app.shelf.pagesOf(d.book).size + 1,
             { preview = false }) { lay -> d = d.copy(layout = lay.orEmpty()); preview = false }
     }
     }, tools = {
     if (LocalSplitWriter.current) SheetTitle(L("Вклейки и поля", "Keepsakes and fields"))
     Row(Modifier.fillMaxWidth().padding(top = 12.dp).background(Color(0x12785028), RoundedCornerShape(10.dp)).padding(vertical = 10.dp)) {
-        Tool(Art.marker, L("маркер", "marker"), false) { d = d.copy(text = d.text + if (d.text.endsWith("==")) "" else " ====") }
+        Tool(Art.marker, L("маркер", "marker"), pens) { pens = !pens }
         Tool(Art.tool[2], L("фото", "photo"), d.photo != null) { drawer = if (drawer == "photo") null else "photo" }
         Tool(Art.tool[1], L("рисунок", "drawing"), d.drawing != null) { drawer = null; drawing = true }
         Tool(Art.tool[4], if (rec != null) L("стоп", "stop") else L("голос", "voice"), rec != null || d.audio != null) {
@@ -454,8 +480,8 @@ fun WriteSheet(app: App, start: Draft, openDrawer: String? = null, restored: Boo
     }
     when (drawer) {
         "photo" -> Drawer {
-            Art.photo.forEachIndexed { i, r -> Image(painterResource(r), null, Modifier.size(56.dp).clip(RoundedCornerShape(3.dp)).clickable { d = d.copy(photo = "res:$i"); drawer = null }, contentScale = ContentScale.Crop) }
             DrawerBtn(L("из галереи", "from gallery")) { photoPick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)); drawer = null }
+            Art.photo.forEachIndexed { i, r -> Image(painterResource(r), null, Modifier.size(56.dp).clip(RoundedCornerShape(3.dp)).clickable { addShot("res:$i"); drawer = null }, contentScale = ContentScale.Crop) }
         }
         "gif" -> Drawer {
             (0..2).forEach { i -> Gif("asset:gif/g_$i.gif", Modifier.size(56.dp).clip(RoundedCornerShape(3.dp)).clickable { d = d.copy(gif = "asset:gif/g_$i.gif"); drawer = null }) }
@@ -523,7 +549,10 @@ fun WriteSheet(app: App, start: Draft, openDrawer: String? = null, restored: Boo
         style = TextStyle(fontFamily = Hand, fontSize = 15.sp, color = C.ink2, textAlign = TextAlign.Center))
     else if (moreNames.isNotEmpty()) {
         FieldLabel(L("Поля страницы", "Margins"))
-        if (Fields.PLACE in fields) Line(d.place, L("где это было", "where it was"), Art.tool[15], { d = d.copy(place = it) })
+        if (Fields.PLACE in fields) {
+            Line(d.place, L("где это было", "where it was"), Art.tool[15], { d = d.copy(place = it) })
+            PointRow(app, d) { d = it }
+        }
         if (Fields.MUSIC in fields) {
             Line(d.music, L("что звучало", "what was playing"), Art.tool[4], { d = d.copy(music = it) })
             Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -556,7 +585,7 @@ fun WriteSheet(app: App, start: Draft, openDrawer: String? = null, restored: Boo
     }
     BasicText(L("⚙ какие поля у этой книги", "⚙ this book's fields"), Modifier.padding(top = 8.dp).clickable { app.sheet(Sheet.Fields(d.book)) },
         style = TextStyle(fontFamily = Hand, fontSize = 14.sp, color = C.ink2))
-    if (d.edit == null && !d.empty) BasicText(L("выбросить черновик", "throw the draft away"), Modifier.padding(top = 6.dp).clickable { app.lib.saveDraft(null); d = Draft(d.book, d.chapter); app.sheet(null) },
+    if (d.edit == null && !d.empty) BasicText(L("выбросить черновик", "throw the draft away"), Modifier.padding(top = 6.dp).clickable { app.lib.saveDraft(null); d = Draft(d.book, d.chapter); page.put(""); app.sheet(null) },
         style = TextStyle(fontFamily = Hand, fontSize = 14.sp, color = C.ink2, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline))
     })
     if (drawing) androidx.compose.ui.window.Dialog({ drawing = false }, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
@@ -579,14 +608,15 @@ fun WriteSheet(app: App, start: Draft, openDrawer: String? = null, restored: Boo
                         BasicTextField(d.title, { d = d.copy(title = it) }, Modifier.fillMaxWidth(), textStyle = TextStyle(fontFamily = look.title, fontSize = 24.sp, color = C.ink), cursorBrush = SolidColor(C.leather), keyboardOptions = Sentences)
                     }
                     Box(Modifier.padding(top = 8.dp)) {
-                        if (d.text.isEmpty()) BasicText(kind.question, style = TextStyle(fontFamily = look.body, fontSize = 18.sp, color = C.ink2.copy(alpha = .6f)))
-                        BasicTextField(d.text, { d = d.copy(text = it) }, Modifier.fillMaxWidth().heightIn(min = 300.dp), textStyle = TextStyle(fontFamily = look.body, fontSize = 18.sp, color = C.ink, lineHeight = 26.sp),
-                            cursorBrush = SolidColor(C.leather), visualTransformation = MarkerLive, keyboardOptions = Sentences)
+                        if (page.value.text.isEmpty()) BasicText(kind.question, style = TextStyle(fontFamily = look.body, fontSize = 18.sp, color = C.ink2.copy(alpha = .6f)))
+                        BasicTextField(page.value, { page.type(it); penned() }, Modifier.fillMaxWidth().heightIn(min = 300.dp), textStyle = TextStyle(fontFamily = look.body, fontSize = 18.sp, color = C.ink, lineHeight = 26.sp),
+                            cursorBrush = SolidColor(C.leather), visualTransformation = live, keyboardOptions = Sentences)
                     }
                 }
             }
-            Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                BasicText(L("${d.text.split(Regex("\\s+")).count { it.isNotBlank() }} слов", "${d.text.split(Regex("\\s+")).count { it.isNotBlank() }} words"), Modifier.padding(end = 12.dp),
+            Box(Modifier.padding(top = 8.dp)) { PenTray(page, ::penned) }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                BasicText(L("${page.value.text.split(Regex("\\s+")).count { it.isNotBlank() }} слов", "${page.value.text.split(Regex("\\s+")).count { it.isNotBlank() }} words"), Modifier.padding(end = 12.dp),
                     style = TextStyle(fontFamily = Hand, fontSize = 15.sp, color = Color(0xFFE9DCC0)))
                 Box(Modifier.weight(1f)) { BigButton(feedLabel, enabled = !d.empty && rec == null) { feedNow() } }
             }
@@ -597,20 +627,6 @@ fun WriteSheet(app: App, start: Draft, openDrawer: String? = null, restored: Boo
 
 /** Page text: each sentence starts with a capital letter, as in a handwritten diary. */
 private val Sentences = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
-
-/** Shows ==marked== words highlighted and [[links]] in red while typing; the text itself is untouched. */
-private val MarkerLive = androidx.compose.ui.text.input.VisualTransformation { t ->
-    val a = androidx.compose.ui.text.buildAnnotatedString {
-        append(t.text)
-        Regex("==(.+?)==").findAll(t.text).forEach { m ->
-            addStyle(androidx.compose.ui.text.SpanStyle(background = C.mark), m.range.first, m.range.last + 1)
-            addStyle(androidx.compose.ui.text.SpanStyle(color = Color(0x55000000)), m.range.first, m.range.first + 2)
-            addStyle(androidx.compose.ui.text.SpanStyle(color = Color(0x55000000)), m.range.last - 1, m.range.last + 1)
-        }
-        Regex("\\[\\[(.+?)]]").findAll(t.text).forEach { m -> addStyle(androidx.compose.ui.text.SpanStyle(color = Color(0xFFA8322A), textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline), m.range.first, m.range.last + 1) }
-    }
-    androidx.compose.ui.text.input.TransformedText(a, androidx.compose.ui.text.input.OffsetMapping.Identity)
-}
 
 @Composable
 private fun Off(onClick: () -> Unit) = Box(Modifier.size(22.dp).shadow(2.dp, CircleShape).background(C.leather, CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
@@ -763,7 +779,7 @@ fun ProfileSheet(app: App, id: String) {
     var naming by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf(app.shelf.name(id)) }
     val threads = pages.sumOf { p -> app.shelf.linksOf(p.id).size }
-    val words = pages.sumOf { p -> p.text.split(Regex("\\s+")).count { it.isNotBlank() } }
+    val words = pages.sumOf { p -> Marks.plain(p.text).split(Regex("\\s+")).count { it.isNotBlank() } }
     val fmt = java.time.format.DateTimeFormatter.ofPattern("dd.MM.yy")
     val stampInk = Color(0xFF5B4A8A)
     val typed = TextStyle(fontFamily = PtMono, fontSize = 14.sp, color = Color(0xFF2B2A33))
@@ -986,7 +1002,7 @@ fun InkSheet(app: App) {
         "+2" to L("ответ на вопрос дня", "answering the question of the day"),
         "+2" to L("разбудить заскучавшую книгу", "waking a bored book"),
         "+1" to L("фото, рисунок, голос или гифка", "a photo, drawing, voice or gif"),
-        "+1" to L("слова под маркером ==…==", "words under the marker ==…=="),
+        "+1" to L("слова под маркером", "words under the marker"),
     ).forEach { (k, t) ->
         Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
             BasicText(k, Modifier.width(40.dp), style = TextStyle(fontFamily = Plate, fontSize = 18.sp, color = C.leather))

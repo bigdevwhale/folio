@@ -125,7 +125,7 @@ object Card {
         frame(g, RectF(40f, 40f, W - 40f, H - 40f), acc)
         val mood = Mood.of(page.mood)
         val date = LocalDate.ofEpochDay(page.day).format(DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.forLanguageTag(L("ru", "en"))))
-        val plain = page.text.replace("==", "").replace("[[", "«").replace("]]", "»")
+        val plain = app.folio.domain.Marks.plain(page.text).replace("[[", "«").replace("]]", "»")
         if (tpl == Tpl.QUOTE) {
             var y = if (story) 300f else 210f
             contain(g, res(Art.head[idx]), RectF(W / 2f - 260, y - 65, W / 2f + 260, y + 65))
@@ -200,8 +200,9 @@ object Card {
 
     /** The highlighted words if any, otherwise the first sentence or two. */
     fun quote(p: PageRow): String {
-        Regex("==(.+?)==").find(p.text)?.let { return it.groupValues[1].trim() }
-        val t = p.text.replace("[[", "«").replace("]]", "»").trim()
+        val m = app.folio.domain.Marks.parse(p.text)
+        m.inks.firstOrNull { it.pen.color != null }?.let { return m.text.substring(it.start, it.end).replace("[[", "").replace("]]", "").trim() }
+        val t = m.text.replace("[[", "«").replace("]]", "»").trim()
         val sents = Regex("(?<=[.!?…])\\s+").split(t)
         val b = StringBuilder()
         for (x in sents) { if (b.length + x.length > 170 && b.isNotEmpty()) break; if (b.isNotEmpty()) b.append(' '); b.append(x) }

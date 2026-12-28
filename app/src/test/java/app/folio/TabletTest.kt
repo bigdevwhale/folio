@@ -60,17 +60,19 @@ class TabletTest {
     @Test fun contentsAndIndexShareTheWindowWithTheSamePage() {
         window { BookScreen(it, "elder", null) }
         rule.onNodeWithText("Оглавление").assertIsDisplayed()
+        // the letter may take one page or several, by the window
+        val third = hasText("— 3 —") or hasText("3 · 1 из", substring = true)
         val letter = hasText("Письмо от Старины")
         rule.onNode(letter and hasClickAction()).performClick()
-        rule.onNodeWithText("— 3 —").assertIsDisplayed()
+        rule.onNode(third).assertIsDisplayed()
         rule.onNodeWithText("А–Я").performClick()
         rule.onNodeWithText("Именной").assertIsDisplayed()
-        rule.onNodeWithText("— 3 —").assertIsDisplayed()
+        rule.onNode(third).assertIsDisplayed()
         rule.runOnIdle { width = 600.dp }
-        rule.onNodeWithText("— 3 —").assertIsDisplayed()
+        rule.onNode(third).assertIsDisplayed()
         rule.onNode(letter and !hasClickAction()).assertIsDisplayed()
         rule.runOnIdle { width = 1024.dp }
-        rule.onNodeWithText("— 3 —").assertIsDisplayed()
+        rule.onNode(third).assertIsDisplayed()
         rule.onNodeWithText("Именной").assertIsDisplayed()
     }
 

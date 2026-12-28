@@ -89,6 +89,7 @@ import androidx.compose.ui.unit.sp
 import app.folio.data.PageRow
 import app.folio.domain.Kind
 import app.folio.domain.L
+import app.folio.domain.Marks
 import app.folio.domain.Mood
 import app.folio.domain.plural
 import kotlinx.coroutines.delay
@@ -252,7 +253,7 @@ private fun MonthHead(ym: YearMonth, ps: List<PageRow>) {
 fun matches(p: PageRow, q: String): Boolean {
     val t = q.trim().lowercase()
     if (p.isSealed()) return p.title.lowercase().contains(t)
-    return listOf(p.title, p.text, p.place.orEmpty(), p.music.orEmpty(), p.people, p.tags).any { it.lowercase().contains(t) }
+    return listOf(p.title, Marks.plain(p.text), p.place.orEmpty(), p.music.orEmpty(), p.people, p.tags).any { it.lowercase().contains(t) }
 }
 
 @Composable
@@ -283,15 +284,16 @@ private fun LedgerRow(app: App, p: PageRow, q: String, picked: Boolean, click: M
             Row(verticalAlignment = Alignment.CenterVertically) {
                 BasicText(app.shelf.name(p.book) + " · " + ch, Modifier.weight(1f, false), style = TextStyle(fontFamily = Hand, fontSize = 13.sp, color = C.ink2), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val marks = buildString {
-                    if (p.photo != null || p.drawing != null || p.gif != null) append("  ▣")
+                    if (p.shots.isNotEmpty() || p.drawing != null || p.gif != null) append("  ▣")
                     if (p.audio != null) append("  ♪")
                     if (links > 0) append("  ⌇$links")
                 }
                 if (marks.isNotEmpty()) BasicText(marks, style = TextStyle(fontFamily = Hand, fontSize = 13.sp, color = C.leather))
             }
-            if (q.isNotBlank() && p.text.lowercase().contains(q.lowercase())) {
-                val i = p.text.lowercase().indexOf(q.lowercase())
-                BasicText("…" + p.text.substring((i - 30).coerceAtLeast(0), (i + 60).coerceAtMost(p.text.length)).replace("==", "") + "…", style = TextStyle(fontFamily = Text, fontSize = 13.sp, color = C.ink2), maxLines = 2)
+            val words = if (q.isBlank() || p.isSealed()) "" else Marks.plain(p.text)
+            if (q.isNotBlank() && words.lowercase().contains(q.lowercase())) {
+                val i = words.lowercase().indexOf(q.lowercase())
+                BasicText("…" + words.substring((i - 30).coerceAtLeast(0), (i + 60).coerceAtMost(words.length)) + "…", style = TextStyle(fontFamily = Text, fontSize = 13.sp, color = C.ink2), maxLines = 2)
             }
         }
         if (p.inbox) BasicText(L("В ЧЕРНОВОЙ\nКНИЖКЕ", "IN THE\nROUGH BOOK"), Modifier.rotate(-8f).border(1.5.dp, Color(0xCCB0302A), RoundedCornerShape(3.dp))
@@ -495,6 +497,7 @@ private fun Grimoire(app: App, ps: List<PageRow>, cast: (List<Rune>) -> Unit) {
             val old = ps.filter { it.day <= LocalDate.now().toEpochDay() - 300 }.randomOrNull()
             if (old != null) app.go(Screen.Book(old.book, old.id)) else app.toast(L("Книгам ещё нет года", "The books are not a year old yet"), Art.tool[12])
         })
+        SpellLine(L("✦ Карта мест", "✦ The map of places"), L("все точки, которые вы поставили на страницах", "every point put on your pages"), "${ps.count { it.hasPoint }}", { app.go(Screen.Map()) })
         SpellLine(L("✦ Наугад", "✦ At random"), L("любая страница из любой книги", "any page from any book"), null, { ps.randomOrNull()?.let { app.go(Screen.Book(it.book, it.id)) } })
     }
 }
@@ -546,7 +549,7 @@ private fun MiniPage(app: App, p: PageRow, tilt: Float) {
         Column(Modifier.padding(10.dp)) {
             BasicText(app.shelf.name(p.book).uppercase(), style = TextStyle(fontFamily = Plate, fontSize = 9.sp, letterSpacing = 1.sp, color = look.accent))
             BasicText(p.title, style = TextStyle(fontFamily = look.title, fontSize = 17.sp, color = C.ink, lineHeight = 18.sp), maxLines = 2)
-            BasicText(p.text.replace("==", "").replace("[[", "«").replace("]]", "»"), Modifier.padding(top = 4.dp).weight(1f),
+            BasicText(Marks.plain(p.text).replace("[[", "«").replace("]]", "»"), Modifier.padding(top = 4.dp).weight(1f),
                 style = TextStyle(fontFamily = look.body, fontSize = 11.sp, color = C.ink2, lineHeight = 14.sp), overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Blot(Color(Mood.of(p.mood).color), Modifier.size(14.dp), p.id.toInt())

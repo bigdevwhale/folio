@@ -6,6 +6,26 @@ line "<!-- tg", then 2-4 short lines in Russian for users (what is new, what is 
 then close it like any HTML comment. The release notes carry it, and the chat bot posts those lines.
 -->
 
+## [1.1.0] - 2026-12-28
+
+### Added
+- **A real marker (#8, #12).** Select words and pick a pen: five see-through marker colours, underline or strike-through. With nothing selected, the pen marks the word at the cursor or whatever you type next. The signs around the words are no longer shown; old pages keep their yellow marks.
+- **Long entries turn sideways (#9).** An entry that does not fit the screen now lies on several pages, and no line or picture is cut in two. To scroll up and down as before, open «⋯ → The book's dress → Long entries»; every book has its own switch.
+- **A map of places (#10).** Put a point under «where it was», or tap «I'm here now» to use the phone's location once. All points are on one map: in the Grimoire on the Spells screen, in a book's «⋯» menu and in the index of places. Tap a mark to open its page.
+- **Up to five photos on a page (#11),** each with its own caption. Move, turn and resize them one by one.
+- **A wax seal in the contents (#13)** next to every sealed entry.
+
+### Changed
+- Folio now asks for internet access, used only to load the OpenStreetMap map while you look at it, and for location, used only when you tap «I'm here now». Pages, photos and points stay on the phone.
+- The search and the ledger no longer see the marker signs, and the search does not show words from sealed pages.
+
+<!-- tg
+Маркер теперь работает: выделите слова и выберите цвет. Цветов пять, а ещё можно подчеркнуть или зачеркнуть.
+Длинные записи листаются вбок, как страницы книги. Если привычнее прокручивать – переключатель в оформлении каждой книги.
+Появилась карта мест: ставьте точку к записи и смотрите все отметки сразу. Карта загружается из интернета, а записи и точки остаются в телефоне.
+На страницу помещается до пяти фото, а запечатанные записи в оглавлении отмечены сургучом.
+-->
+
 ## [1.0.5] - 2026-12-22
 
 ### Fixed

@@ -12,7 +12,7 @@
 
 The books on the shelf each have a character. Old Tome loves memories, Rover collects trips, Ledger keeps tasks and lists, Dreamy holds dreams and verses, and Pip takes whatever you jot down on the run. Write a page and feed it to a book: it settles between the leaves, and the book pays you in drops of ink. The more pages, the older the book – a jotter grows into a volume, then a folio, and at last a relic.
 
-No ads, no purchases, no internet.
+No ads, no purchases, no account. The internet is used only to load the map, when you open it.
 
 <p align="center">
 <img src="docs/screenshots/en/1-shelf.png" width="200" alt="The shelf">
@@ -22,16 +22,17 @@ No ads, no purchases, no internet.
 
 ## A page
 
-- **Title and text** on the paper of the book you write in, with a marker for what matters.
-- **Keepsakes:** a photo, a finger drawing, a voice note, a gif, stickers and a song file that plays right from the page.
+- **Title and text** on the paper of the book you write in, with markers in five colours, underlining and strike-through.
+- **Keepsakes:** up to five photos with captions, a finger drawing, a voice note, a gif, stickers and a song file that plays right from the page.
 - **A mood** sets the colour of the ink. Recolour any mood or mix your own.
 - **Margins:** where it was, what was playing, who with, words for the index. Each book has its own set of fields, plus one of your own.
+- **A point on the map** for the place you write about. All the points are gathered on one map, and a tap opens the page.
 - **Threads** tie pages together, across books too – pick the page from a list.
 - Move, turn and resize the pictures; the text flows around them.
 
 ## A book
 
-- Pages turn like paper, with a curl. Each book has contents and an index of people, places, words and moods.
+- Pages turn like paper, with a curl. A long entry takes several pages, or scrolls if you prefer. Each book has contents and an index of people, places, words and moods.
 - Add **chapters** while writing. Open **☰ Contents → Edit chapters** to rename or delete a chapter and choose where its pages go.
 - **On a tablet**, turn the screen sideways. When there’s room, the contents or index sits to the left of the open page. While writing, you can use the tools and fields beside your text.
 - A book card tells who the book is, what it likes and how many pages and threads it holds.
@@ -61,7 +62,7 @@ Download [Folio.apk](https://github.com/bigdevwhale/folio/releases/latest/downlo
 
 ## Privacy
 
-Notes, photos and voice stay on your phone. The app sends nothing anywhere. See [PRIVACY.md](PRIVACY.md).
+Notes, photos, voice and map points stay on your phone. Only the map itself is loaded from OpenStreetMap while you look at it. See [PRIVACY.md](PRIVACY.md).
 
 Part of [StillCraft](https://bigdevwhale.github.io/stillcraft/) – small free apps without ads.
 

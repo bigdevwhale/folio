@@ -68,6 +68,7 @@ import app.folio.data.Profile
 import app.folio.data.today
 import app.folio.domain.Kind
 import app.folio.domain.L
+import app.folio.domain.Marks
 import app.folio.domain.plural
 import java.security.MessageDigest
 import java.time.LocalDate
@@ -252,7 +253,11 @@ fun StyleSheet(app: App, id: String) {
                 fontStyle = if (look.italic) androidx.compose.ui.text.font.FontStyle.Italic else androidx.compose.ui.text.font.FontStyle.Normal), maxLines = 2)
         }
     }
-    BasicText(L("у вас ${app.profile.ink} капель · купленное подходит любой книге", "you have ${app.profile.ink} drops · what you buy suits any book"), Modifier.padding(top = 6.dp), style = hand)
+    FieldLabel(L("Длинные записи", "Long entries"), L("листать вбок, как страницы книги, или прокручивать вверх и вниз", "turn sideways like book pages, or scroll up and down"))
+    Seg(listOf("turn" to L("листать", "turn"), "scroll" to L("прокручивать", "scroll")), if (b.id in app.profile.scroll) "scroll" else "turn") { v ->
+        app.run { setProfile { it.copy(scroll = if (v == "scroll") it.scroll + b.id else it.scroll - b.id) } }
+    }
+    BasicText(L("у вас ${app.profile.ink} капель · купленное подходит любой книге", "you have ${app.profile.ink} drops · what you buy suits any book"), Modifier.padding(top = 18.dp), style = hand)
     FieldLabel(L("Почерк", "Lettering"), "$PRICE_FONT " + L("капель", "drops"))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), maxItemsInEachRow = 3) {
         Kind.entries.forEach { k ->
@@ -502,7 +507,7 @@ fun ThreadDialog(app: App, self: Long?, tied: Set<Long>, toggle: (Long, Boolean)
                 Spacer(Modifier.height(8.dp))
                 Line(q, L("найти по названию или словам", "find by title or words"), null, { q = it })
                 val pages = app.shelf.pages.filter { it.id != self && it.id > 0 }
-                    .filter { p -> q.isBlank() || p.title.contains(q.trim(), true) || (!p.isSealed() && p.text.contains(q.trim(), true)) }
+                    .filter { p -> q.isBlank() || p.title.contains(q.trim(), true) || (!p.isSealed() && Marks.plain(p.text).contains(q.trim(), true)) }
                     .sortedWith(compareByDescending<app.folio.data.PageRow> { it.id in first }.thenByDescending { it.day })
                 androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f).padding(top = 6.dp)) {
                     items(pages.size) { i ->
