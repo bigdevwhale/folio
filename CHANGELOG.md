@@ -6,6 +6,20 @@ line "<!-- tg", then 2-4 short lines in Russian for users (what is new, what is 
 then close it like any HTML comment. The release notes carry it, and the chat bot posts those lines.
 -->
 
+## [1.1.1] - 2027-01-01
+
+### Changed
+- **New package name: `app.folio.shelf`.** The old one, `app.folio`, is taken by another app on Google Play. Android treats this version as a separate app: it installs next to the old one and starts with an empty shelf.
+
+**To move your library:** in the old Folio open the settings, «Library copy» → «save to a file». In the new one choose «restore» in the same place and pick that file. Check that everything is there before you remove the old app.
+
+<!-- tg
+У «Фолианта» новое имя пакета: старое в Google Play занято другим приложением
+Эта версия ставится рядом со старой, и полка в ней пустая
+Чтобы перенести книги, в старом приложении открой настройки: «Копия библиотеки» – «сохранить в файл». В новом там же нажми «восстановить» и выбери этот файл
+Старое приложение удаляй, только когда проверишь, что всё на месте
+-->
+
 ## [1.1.0] - 2026-12-28
 
 ### Added

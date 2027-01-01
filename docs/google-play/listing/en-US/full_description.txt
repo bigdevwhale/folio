@@ -1,0 +1,28 @@
+The books on the shelf each have a character. Old Tome loves memories, Rover collects trips, Ledger keeps tasks and lists, Dreamy holds dreams and verses, and Pip takes whatever you jot down on the run.
+
+Write a page and feed it to a book: it settles between the leaves, and the book pays you in drops of ink. The more pages, the older the book – a jotter grows into a volume, then a folio, and at last a relic.
+
+A PAGE
+• Title and text with markers in five colours
+• Up to five photos with captions, a finger drawing, a voice note, a gif, stickers and a song file that plays from the page
+• A mood that sets the colour of the ink
+• Margins for where it was, what was playing and who with
+• A point on the map for the place you write about
+• Threads that tie pages together, across books too
+
+A BOOK
+• Pages turn like paper, with contents, chapters and an index of people, places, words and moods
+• Drops bind new books and buy stickers, lettering and paper. They can't be bought for money
+• A wax seal keeps a page shut until a chosen day, like a letter to your future self
+• Any quote turns into a postcard
+
+AROUND THE SHELF
+• All pages by day, with search
+• Put several words in a circle, and the books show every page where they meet
+• An evening reminder, a widget and quick notes
+• A clasp: a four-digit code or your fingerprint
+• A copy of the library in one file and export of all texts to Markdown
+• Room for two pages on a tablet
+
+PRIVACY
+No ads, no purchases, no account and no analytics. Pages, photos and voice notes stay on your phone. The internet is used only to load the OpenStreetMap map while you look at it, and your pages and points are never sent. Free and open source. English and Russian.
